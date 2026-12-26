@@ -80,7 +80,7 @@ class ShoonyaApiPy(NorenApi):
             websocket='wss://https://shoonya.com'
         )
 
-st.set_page_config(page_title="Shoonya AI ਪ੍ਰੋ ਟ੍ਰੇਡਿੰਗ ਡੈਸ਼ਬੋਰਡ", layout="wide")
+st.set_page_config(page_title="Shoonya AI ਪ੍ਰੋ ਡੈਸ਼ਬੋਰਡ", layout="wide")
 st.title("📊 Finvasia (Shoonya) AI ਪ੍ਰੋ ਚਾਰਟ, ਆਪਸ਼ਨ ਚੇਨ ਅਤੇ ਅਲਰਟ")
 
 if 'api' not in st.session_state:
@@ -90,7 +90,6 @@ if 'api' not in st.session_state:
 if 'chat_history' not in st.session_state:
     st.session_state.chat_history = []
 
-# --- ਸਾਈਡਬਾਰ ਸੈਟਿੰਗਜ਼ ---
 st.sidebar.header("🔌 ਮੋਡ ਚੁਣੋ (Online / Offline)")
 app_mode = st.sidebar.radio(
     "ਚਾਰਟ ਕਿਵੇਂ ਦੇਖਣਾ ਹੈ?",
@@ -140,7 +139,6 @@ if st.sidebar.button("➕ ਵਾਚਲਿਸਟ ਵਿੱਚ ਸੇਵ ਕਰੋ
         st.sidebar.success(f"✅ {clean_stock} ਸੇਵ ਹੋ ਗਿਆ!")
         st.rerun()
 
-# --- ਨਵਾਂ ਪ੍ਰਾਈਸ ਅਲਰਟ (Price Alert) ਸੈਟਿੰਗਜ਼ ---
 st.sidebar.header("🔔 ਆਟੋਮੈਟਿਕ ਪ੍ਰਾਈਸ ਅਲਰਟ")
 target_high = st.sidebar.number_input("ਉੱਪਰਲਾ ਟਾਰਗੇਟ ਅਲਰਟ (₹):", min_value=0.0, value=0.0, step=1.0)
 target_low = st.sidebar.number_input("ਹੇਠਲਾ ਸਟੌਪ-ਲੌਸ ਅਲਰਟ (₹):", min_value=0.0, value=0.0, step=1.0)
@@ -153,7 +151,6 @@ show_rsi = st.sidebar.checkbox("RSI (14) ਮੀਟਰ", value=True)
 show_macd = st.sidebar.checkbox("MACD (12, 26, 9)", value=True)
 interval_min = st.sidebar.selectbox("ਕੈਂਡਲ ਸਮਾਂ (ਮਿੰਟ):", ["1", "5", "15", "60"], index=1)
 
-# --- 2 ਮੁੱਖ ਟੈਬਸ ਬਣਾਉਣਾ ---
 tab1, tab2 = st.tabs(["📈 ਸਟਾਕ ਚਾਰਟ + ਅਲਰਟ + AI ਚੈਟ", "⛓️ ਨਿਫਟੀ / ਬੈਂਕ-ਨਿਫਟੀ ਆਪਸ਼ਨ ਚੇਨ (Option Chain)"])
 
 with tab1:
@@ -192,13 +189,10 @@ with tab1:
     if not df.empty:
         latest_price = float(df['intc'].iloc[-1])
 
-        # ਪ੍ਰਾਈਸ ਅਲਰਟ ਦੀ ਜਾਂਚ ਕਰਨਾ
         if target_high > 0 and latest_price >= target_high:
             st.error(f"🚨 **PRICE ALERT!** {clean_sym} ਦੀ ਕੀਮਤ (₹{latest_price}) ਤੁਹਾਡੇ ਉੱਪਰਲੇ ਟਾਰਗੇਟ (₹{target_high}) ਤੋਂ ਉੱਪਰ ਪਹੁੰਚ ਗਈ ਹੈ!")
-            st.toast(f"🚨 {clean_sym} ਟਾਰਗੇਟ ਪੂਰਾ ਹੋਇਆ: ₹{latest_price}", icon="🔔")
         if target_low > 0 and latest_price <= target_low:
             st.warning(f"⚠️ **STOP-LOSS ALERT!** {clean_sym} ਦੀ ਕੀਮਤ (₹{latest_price}) ਤੁਹਾਡੇ ਹੇਠਲੇ ਪੱਧਰ (₹{target_low}) ਤੋਂ ਹੇਠਾਂ ਆ ਗਈ ਹੈ!")
-            st.toast(f"⚠️ {clean_sym} ਹੇਠਲੇ ਪੱਧਰ 'ਤੇ: ₹{latest_price}", icon="🔔")
 
         df = calculate_supertrend(df)
         df['EMA20'] = df['intc'].ewm(span=20, adjust=False).mean()
@@ -232,3 +226,6 @@ with tab1:
             fig.add_hline(y=target_low, line_dash="dash", line_color="red", annotation_text=f"Alert Low: {target_low}", row=1, col=1)
 
         if show_st:
+            st_up = df['SuperTrend'].where(df['ST_Direction'] == True)
+            st_down = df['SuperTrend'].where(df['ST_Direction'] == False)
+            fig.add_trace(go.Scatter(x=df['time'], y=st_up, mode='lines', name='SuperTrend (Bullish)', line=dict(color='lime', width=2.5)), row=1, col=1)
