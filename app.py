@@ -80,8 +80,8 @@ class ShoonyaApiPy(NorenApi):
             websocket='wss://https://shoonya.com'
         )
 
-st.set_page_config(page_title="Shoonya AI ਚਾਰਟ ਅਤੇ ਚੈਟ", layout="wide")
-st.title("📊 Finvasia (Shoonya) ਲਾਈਵ ਚਾਰਟ ਅਤੇ AI ਚੈਟ ਸਹਾਇਕ")
+st.set_page_config(page_title="Shoonya AI ਪ੍ਰੋ ਟ੍ਰੇਡਿੰਗ ਡੈਸ਼ਬੋਰਡ", layout="wide")
+st.title("📊 Finvasia (Shoonya) AI ਪ੍ਰੋ ਚਾਰਟ, ਆਪਸ਼ਨ ਚੇਨ ਅਤੇ ਅਲਰਟ")
 
 if 'api' not in st.session_state:
     st.session_state.api = ShoonyaApiPy()
@@ -90,6 +90,7 @@ if 'api' not in st.session_state:
 if 'chat_history' not in st.session_state:
     st.session_state.chat_history = []
 
+# --- ਸਾਈਡਬਾਰ ਸੈਟਿੰਗਜ਼ ---
 st.sidebar.header("🔌 ਮੋਡ ਚੁਣੋ (Online / Offline)")
 app_mode = st.sidebar.radio(
     "ਚਾਰਟ ਕਿਵੇਂ ਦੇਖਣਾ ਹੈ?",
@@ -123,7 +124,6 @@ if "Shoonya Live" in app_mode:
                     st.sidebar.error(f"❌ ਲੌਗਇਨ ਫੇਲ੍ਹ: {ret}")
             except Exception as e:
                 st.sidebar.error(f"❌ ਸਰਵਰ ਐਰਰ: {e}")
-                st.sidebar.info("ℹ️ ਸ਼ਨੀਵਾਰ-ਐਤਵਾਰ ਸਰਵਰ ਬੰਦ ਰਹਿੰਦਾ ਹੈ। ਅੱਜ 'Offline Saved Chart' ਮੋਡ ਵਰਤੋ।")
     else:
         st.sidebar.success("🟢 Shoonya ਲਾਈਵ ਕਨੈਕਸ਼ਨ ਚਾਲੂ ਹੈ")
 
@@ -140,89 +140,95 @@ if st.sidebar.button("➕ ਵਾਚਲਿਸਟ ਵਿੱਚ ਸੇਵ ਕਰੋ
         st.sidebar.success(f"✅ {clean_stock} ਸੇਵ ਹੋ ਗਿਆ!")
         st.rerun()
 
-st.sidebar.header("📈 ਤਕਨੀਕੀ ਇੰਡੀਕੇਟਰ (Indicators)")
-show_st = st.sidebar.checkbox("SuperTrend (10, 3) ਦਿਖਾਓ", value=True)
-show_ema = st.sidebar.checkbox("EMA 20 ਅਤੇ EMA 50 ਦਿਖਾਓ", value=True)
-show_bb = st.sidebar.checkbox("Bollinger Bands ਦਿਖਾਓ", value=False)
-show_rsi = st.sidebar.checkbox("RSI (14) ਮੀਟਰ ਦਿਖਾਓ", value=True)
-show_macd = st.sidebar.checkbox("MACD (12, 26, 9) ਦਿਖਾਓ", value=True)
-interval_min = st.sidebar.selectbox("ਕੈਂਡਲ ਦਾ ਸਮਾਂ (ਮਿੰਟਾਂ ਵਿੱਚ):", ["1", "5", "15", "60"], index=1)
+# --- ਨਵਾਂ ਪ੍ਰਾਈਸ ਅਲਰਟ (Price Alert) ਸੈਟਿੰਗਜ਼ ---
+st.sidebar.header("🔔 ਆਟੋਮੈਟਿਕ ਪ੍ਰਾਈਸ ਅਲਰਟ")
+target_high = st.sidebar.number_input("ਉੱਪਰਲਾ ਟਾਰਗੇਟ ਅਲਰਟ (₹):", min_value=0.0, value=0.0, step=1.0)
+target_low = st.sidebar.number_input("ਹੇਠਲਾ ਸਟੌਪ-ਲੌਸ ਅਲਰਟ (₹):", min_value=0.0, value=0.0, step=1.0)
 
-df = pd.DataFrame()
-clean_sym = selected_stock.replace('.NS', '').replace('-EQ', '').upper()
-offline_file = os.path.join(BASE_DIR, f"offline_{clean_sym}_{interval_min}m.csv")
+st.sidebar.header("📈 ਤਕਨੀਕੀ ਇੰਡੀਕੇਟਰ")
+show_st = st.sidebar.checkbox("SuperTrend (10, 3)", value=True)
+show_ema = st.sidebar.checkbox("EMA 20 ਅਤੇ EMA 50", value=True)
+show_bb = st.sidebar.checkbox("Bollinger Bands", value=False)
+show_rsi = st.sidebar.checkbox("RSI (14) ਮੀਟਰ", value=True)
+show_macd = st.sidebar.checkbox("MACD (12, 26, 9)", value=True)
+interval_min = st.sidebar.selectbox("ਕੈਂਡਲ ਸਮਾਂ (ਮਿੰਟ):", ["1", "5", "15", "60"], index=1)
 
-if "Shoonya Live" in app_mode:
-    if st.session_state.logged_in:
-        shoonya_sym = f"{clean_sym}-EQ"
-        search_res = st.session_state.api.searchscrip(exchange='NSE', searchtext=shoonya_sym)
-        if search_res and search_res.get('values'):
-            token = search_res['values'][0]['token']
-            end_time = datetime.datetime.now()
-            start_time = end_time - datetime.timedelta(days=7)
-            ret_data = st.session_state.api.get_time_price_series(
-                exchange='NSE', token=token, starttime=start_time.timestamp(), endtime=end_time.timestamp(), interval=interval_min
-            )
-            if ret_data and isinstance(ret_data, list):
-                df = pd.DataFrame(ret_data).iloc[::-1].reset_index(drop=True)
-                for col in ['into', 'inth', 'intl', 'intc', 'intv']:
-                    df[col] = pd.to_numeric(df[col])
-                df.to_csv(offline_file, index=False)
-                st.toast(f"💾 {clean_sym} ਦਾ ਡੇਟਾ ਆਫ਼ਲਾਈਨ ਲਈ ਸੇਵ ਹੋ ਗਿਆ!")
-    else:
-        st.info("👈 ਆਨਲਾਈਨ ਚਾਰਟ ਲਈ **'Shoonya ਨਾਲ ਸਿੱਧਾ ਜੁੜੋ'** ਦਬਾਓ, ਜਾਂ ਬਿਨਾਂ ਇੰਟਰਨੈੱਟ ਚਾਰਟ ਦੇਖਣ ਲਈ **'Offline Saved Chart'** ਚੁਣੋ।")
+# --- 2 ਮੁੱਖ ਟੈਬਸ ਬਣਾਉਣਾ ---
+tab1, tab2 = st.tabs(["📈 ਸਟਾਕ ਚਾਰਟ + ਅਲਰਟ + AI ਚੈਟ", "⛓️ ਨਿਫਟੀ / ਬੈਂਕ-ਨਿਫਟੀ ਆਪਸ਼ਨ ਚੇਨ (Option Chain)"])
 
-elif "Offline" in app_mode:
-    if os.path.exists(offline_file):
-        df = pd.read_csv(offline_file)
-        st.success(f"📂 ਆਫ਼ਲਾਈਨ ਫਾਈਲ ਤੋਂ {clean_sym} ({interval_min}-ਮਿੰਟ) ਦਾ ਚਾਰਟ ਲੋਡ ਕੀਤਾ ਗਿਆ ਹੈ।")
-    else:
-        st.warning(f"⚠️ ਅਜੇ ਤੱਕ {clean_sym} ({interval_min}-ਮਿੰਟ) ਦਾ ਕੋਈ ਆਫ਼ਲਾਈਨ ਡੇਟਾ ਸੇਵ ਨਹੀਂ ਹੈ।")
+with tab1:
+    df = pd.DataFrame()
+    clean_sym = selected_stock.replace('.NS', '').replace('-EQ', '').upper()
+    offline_file = os.path.join(BASE_DIR, f"offline_{clean_sym}_{interval_min}m.csv")
 
-chart_context = f"ਇਸ ਵੇਲੇ ਯੂਜ਼ਰ {clean_sym} ਸ਼ੇਅਰ ਦੇਖ ਰਿਹਾ ਹੈ।"
+    if "Shoonya Live" in app_mode:
+        if st.session_state.logged_in:
+            shoonya_sym = f"{clean_sym}-EQ"
+            search_res = st.session_state.api.searchscrip(exchange='NSE', searchtext=shoonya_sym)
+            if search_res and search_res.get('values'):
+                token = search_res['values'][0]['token']
+                end_time = datetime.datetime.now()
+                start_time = end_time - datetime.timedelta(days=7)
+                ret_data = st.session_state.api.get_time_price_series(
+                    exchange='NSE', token=token, starttime=start_time.timestamp(), endtime=end_time.timestamp(), interval=interval_min
+                )
+                if ret_data and isinstance(ret_data, list):
+                    df = pd.DataFrame(ret_data).iloc[::-1].reset_index(drop=True)
+                    for col in ['into', 'inth', 'intl', 'intc', 'intv']:
+                        df[col] = pd.to_numeric(df[col])
+                    df.to_csv(offline_file, index=False)
+        else:
+            st.info("👈 ਆਨਲਾਈਨ ਚਾਰਟ ਲਈ **'Shoonya ਨਾਲ ਸਿੱਧਾ ਜੁੜੋ'** ਦਬਾਓ, ਜਾਂ **'Offline Saved Chart'** ਚੁਣੋ।")
 
-if not df.empty:
-    df = calculate_supertrend(df)
-    df['EMA20'] = df['intc'].ewm(span=20, adjust=False).mean()
-    df['EMA50'] = df['intc'].ewm(span=50, adjust=False).mean()
-    df['SMA20'] = df['intc'].rolling(window=20).mean()
-    df['STD20'] = df['intc'].rolling(window=20).std()
-    df['BB_Upper'] = df['SMA20'] + (df['STD20'] * 2)
-    df['BB_Lower'] = df['SMA20'] - (df['STD20'] * 2)
+    elif "Offline" in app_mode:
+        if os.path.exists(offline_file):
+            df = pd.read_csv(offline_file)
+            st.success(f"📂 ਆਫ਼ਲਾਈਨ ਫਾਈਲ ਤੋਂ {clean_sym} ਦਾ ਚਾਰਟ ਲੋਡ ਕੀਤਾ ਗਿਆ ਹੈ।")
+        else:
+            st.warning(f"⚠️ ਅਜੇ ਤੱਕ {clean_sym} ਦਾ ਕੋਈ ਆਫ਼ਲਾਈਨ ਡੇਟਾ ਸੇਵ ਨਹੀਂ ਹੈ।")
 
-    delta = df['intc'].diff()
-    gain = (delta.where(delta > 0, 0)).rolling(window=14).mean()
-    loss = (-delta.where(delta < 0, 0)).rolling(window=14).mean()
-    rs = gain / loss
-    df['RSI'] = 100 - (100 / (1 + rs))
+    chart_context = f"ਯੂਜ਼ਰ {clean_sym} ਸ਼ੇਅਰ ਦੇਖ ਰਿਹਾ ਹੈ।"
 
-    ema12 = df['intc'].ewm(span=12, adjust=False).mean()
-    ema26 = df['intc'].ewm(span=26, adjust=False).mean()
-    df['MACD'] = ema12 - ema26
-    df['MACD_Signal'] = df['MACD'].ewm(span=9, adjust=False).mean()
-    df['MACD_Hist'] = df['MACD'] - df['MACD_Signal']
+    if not df.empty:
+        latest_price = float(df['intc'].iloc[-1])
 
-    total_rows = 1 + (1 if show_rsi else 0) + (1 if show_macd else 0)
-    row_heights = [0.55, 0.22, 0.23] if total_rows == 3 else ([0.7, 0.3] if total_rows == 2 else [1.0])
+        # ਪ੍ਰਾਈਸ ਅਲਰਟ ਦੀ ਜਾਂਚ ਕਰਨਾ
+        if target_high > 0 and latest_price >= target_high:
+            st.error(f"🚨 **PRICE ALERT!** {clean_sym} ਦੀ ਕੀਮਤ (₹{latest_price}) ਤੁਹਾਡੇ ਉੱਪਰਲੇ ਟਾਰਗੇਟ (₹{target_high}) ਤੋਂ ਉੱਪਰ ਪਹੁੰਚ ਗਈ ਹੈ!")
+            st.toast(f"🚨 {clean_sym} ਟਾਰਗੇਟ ਪੂਰਾ ਹੋਇਆ: ₹{latest_price}", icon="🔔")
+        if target_low > 0 and latest_price <= target_low:
+            st.warning(f"⚠️ **STOP-LOSS ALERT!** {clean_sym} ਦੀ ਕੀਮਤ (₹{latest_price}) ਤੁਹਾਡੇ ਹੇਠਲੇ ਪੱਧਰ (₹{target_low}) ਤੋਂ ਹੇਠਾਂ ਆ ਗਈ ਹੈ!")
+            st.toast(f"⚠️ {clean_sym} ਹੇਠਲੇ ਪੱਧਰ 'ਤੇ: ₹{latest_price}", icon="🔔")
 
-    fig = make_subplots(rows=total_rows, cols=1, shared_xaxes=True, vertical_spacing=0.04, row_heights=row_heights)
-    fig.add_trace(go.Candlestick(x=df['time'], open=df['into'], high=df['inth'], low=df['intl'], close=df['intc'], name="ਕੀਮਤ"), row=1, col=1)
+        df = calculate_supertrend(df)
+        df['EMA20'] = df['intc'].ewm(span=20, adjust=False).mean()
+        df['EMA50'] = df['intc'].ewm(span=50, adjust=False).mean()
+        df['SMA20'] = df['intc'].rolling(window=20).mean()
+        df['STD20'] = df['intc'].rolling(window=20).std()
+        df['BB_Upper'] = df['SMA20'] + (df['STD20'] * 2)
+        df['BB_Lower'] = df['SMA20'] - (df['STD20'] * 2)
 
-    if show_st:
-        st_up = df['SuperTrend'].where(df['ST_Direction'] == True)
-        st_down = df['SuperTrend'].where(df['ST_Direction'] == False)
-        fig.add_trace(go.Scatter(x=df['time'], y=st_up, mode='lines', name='SuperTrend (Bullish)', line=dict(color='lime', width=2.5)), row=1, col=1)
-        fig.add_trace(go.Scatter(x=df['time'], y=st_down, mode='lines', name='SuperTrend (Bearish)', line=dict(color='red', width=2.5)), row=1, col=1)
+        delta = df['intc'].diff()
+        gain = (delta.where(delta > 0, 0)).rolling(window=14).mean()
+        loss = (-delta.where(delta < 0, 0)).rolling(window=14).mean()
+        rs = gain / loss
+        df['RSI'] = 100 - (100 / (1 + rs))
 
-    if show_ema:
-        fig.add_trace(go.Scatter(x=df['time'], y=df['EMA20'], mode='lines', name='EMA 20', line=dict(color='orange', width=1.5)), row=1, col=1)
-        fig.add_trace(go.Scatter(x=df['time'], y=df['EMA50'], mode='lines', name='EMA 50', line=dict(color='cyan', width=1.5)), row=1, col=1)
+        ema12 = df['intc'].ewm(span=12, adjust=False).mean()
+        ema26 = df['intc'].ewm(span=26, adjust=False).mean()
+        df['MACD'] = ema12 - ema26
+        df['MACD_Signal'] = df['MACD'].ewm(span=9, adjust=False).mean()
+        df['MACD_Hist'] = df['MACD'] - df['MACD_Signal']
 
-    if show_bb:
-        fig.add_trace(go.Scatter(x=df['time'], y=df['BB_Upper'], mode='lines', name='BB Upper', line=dict(color='gray', dash='dot')), row=1, col=1)
-        fig.add_trace(go.Scatter(x=df['time'], y=df['BB_Lower'], mode='lines', name='BB Lower', line=dict(color='gray', dash='dot')), row=1, col=1)
+        total_rows = 1 + (1 if show_rsi else 0) + (1 if show_macd else 0)
+        row_heights = [0.55, 0.22, 0.23] if total_rows == 3 else ([0.7, 0.3] if total_rows == 2 else [1.0])
 
-    current_row = 2
-    if show_rsi:
-        fig.add_trace(go.Scatter(x=df['time'], y=df['RSI'], mode='lines', name='RSI (14)', line=dict(color='violet', width=2)), row=current_row, col=1)
-        fig.add_hline(y=70, line_dash="dash", line_color="red", row=current_row, col=1)
+        fig = make_subplots(rows=total_rows, cols=1, shared_xaxes=True, vertical_spacing=0.04, row_heights=row_heights)
+        fig.add_trace(go.Candlestick(x=df['time'], open=df['into'], high=df['inth'], low=df['intl'], close=df['intc'], name="ਕੀਮਤ"), row=1, col=1)
+
+        if target_high > 0:
+            fig.add_hline(y=target_high, line_dash="dash", line_color="lime", annotation_text=f"Target: {target_high}", row=1, col=1)
+        if target_low > 0:
+            fig.add_hline(y=target_low, line_dash="dash", line_color="red", annotation_text=f"Alert Low: {target_low}", row=1, col=1)
+
+        if show_st:
