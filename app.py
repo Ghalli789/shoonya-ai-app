@@ -10,7 +10,6 @@ from dotenv import load_dotenv
 from NorenRestApiPy.NorenApi import NorenApi
 from google import genai
 
-# 1. ਫੋਲਡਰ ਅਤੇ .env ਲੋਡ ਕਰਨਾ
 BASE_DIR = r"d:\C DC\dcments" if os.path.exists(r"d:\C DC\dcments") else "."
 env_path = os.path.join(BASE_DIR, ".env")
 if os.path.exists(env_path):
@@ -18,7 +17,6 @@ if os.path.exists(env_path):
 else:
     load_dotenv(override=True)
 
-# 2. ਸੁਰੱਖਿਅਤ ਤਰੀਕੇ ਨਾਲ Keys ਪੜ੍ਹਨਾ
 def get_secret(key_name):
     try:
         if key_name in st.secrets:
@@ -27,7 +25,6 @@ def get_secret(key_name):
         pass
     return os.getenv(key_name, "").strip()
 
-# 3. ਪੱਕੀ ਵਾਚਲਿਸਟ
 WATCHLIST_FILE = os.path.join(BASE_DIR, "watchlist.txt")
 
 def load_watchlist():
@@ -43,7 +40,6 @@ def save_watchlist(stocks):
         for s in stocks:
             f.write(f"{s}\n")
 
-# 4. SuperTrend ਕੱਢਣ ਵਾਲਾ ਫੰਕਸ਼ਨ
 def calculate_supertrend(df, period=10, multiplier=3):
     hl2 = (df['inth'] + df['intl']) / 2
     tr1 = df['inth'] - df['intl']
@@ -76,7 +72,6 @@ def calculate_supertrend(df, period=10, multiplier=3):
     df['ST_Direction'] = supertrend
     return df
 
-# 5. Finvasia (Shoonya) API ਕਲਾਸ
 class ShoonyaApiPy(NorenApi):
     def __init__(self):
         NorenApi.__init__(
@@ -95,14 +90,12 @@ if 'api' not in st.session_state:
 if 'chat_history' not in st.session_state:
     st.session_state.chat_history = []
 
-# --- ਮੋਡ ਚੁਣੋ ---
 st.sidebar.header("🔌 ਮੋਡ ਚੁਣੋ (Online / Offline)")
 app_mode = st.sidebar.radio(
     "ਚਾਰਟ ਕਿਵੇਂ ਦੇਖਣਾ ਹੈ?",
     ["🌐 Shoonya Live (ਆਨਲਾਈਨ)", "📂 Offline Saved Chart (ਬਿਨਾਂ ਇੰਟਰਨੈੱਟ)"]
 )
 
-# --- Shoonya ਲੌਗਇਨ ---
 if "Shoonya Live" in app_mode:
     if not st.session_state.logged_in:
         if st.sidebar.button("🚀 Shoonya ਨਾਲ ਸਿੱਧਾ ਜੁੜੋ"):
@@ -134,7 +127,6 @@ if "Shoonya Live" in app_mode:
     else:
         st.sidebar.success("🟢 Shoonya ਲਾਈਵ ਕਨੈਕਸ਼ਨ ਚਾਲੂ ਹੈ")
 
-# --- ਪੱਕੀ ਵਾਚਲਿਸਟ ---
 st.sidebar.header("⭐ ਮੇਰੀ ਪੱਕੀ ਵਾਚਲਿਸਟ")
 watchlist = load_watchlist()
 selected_stock = st.sidebar.selectbox("ਆਪਣਾ ਸ਼ੇਅਰ ਚੁਣੋ:", watchlist)
@@ -148,7 +140,6 @@ if st.sidebar.button("➕ ਵਾਚਲਿਸਟ ਵਿੱਚ ਸੇਵ ਕਰੋ
         st.sidebar.success(f"✅ {clean_stock} ਸੇਵ ਹੋ ਗਿਆ!")
         st.rerun()
 
-# --- ਤਕਨੀਕੀ ਇੰਡੀਕੇਟਰ ---
 st.sidebar.header("📈 ਤਕਨੀਕੀ ਇੰਡੀਕੇਟਰ (Indicators)")
 show_st = st.sidebar.checkbox("SuperTrend (10, 3) ਦਿਖਾਓ", value=True)
 show_ema = st.sidebar.checkbox("EMA 20 ਅਤੇ EMA 50 ਦਿਖਾਓ", value=True)
@@ -157,7 +148,6 @@ show_rsi = st.sidebar.checkbox("RSI (14) ਮੀਟਰ ਦਿਖਾਓ", value=Tr
 show_macd = st.sidebar.checkbox("MACD (12, 26, 9) ਦਿਖਾਓ", value=True)
 interval_min = st.sidebar.selectbox("ਕੈਂਡਲ ਦਾ ਸਮਾਂ (ਮਿੰਟਾਂ ਵਿੱਚ):", ["1", "5", "15", "60"], index=1)
 
-# --- ਡੇਟਾ ਪ੍ਰਾਪਤ ਕਰਨਾ ---
 df = pd.DataFrame()
 clean_sym = selected_stock.replace('.NS', '').replace('-EQ', '').upper()
 offline_file = os.path.join(BASE_DIR, f"offline_{clean_sym}_{interval_min}m.csv")
@@ -189,7 +179,6 @@ elif "Offline" in app_mode:
     else:
         st.warning(f"⚠️ ਅਜੇ ਤੱਕ {clean_sym} ({interval_min}-ਮਿੰਟ) ਦਾ ਕੋਈ ਆਫ਼ਲਾਈਨ ਡੇਟਾ ਸੇਵ ਨਹੀਂ ਹੈ।")
 
-# --- ਚਾਰਟ ਦਿਖਾਉਣਾ ---
 chart_context = f"ਇਸ ਵੇਲੇ ਯੂਜ਼ਰ {clean_sym} ਸ਼ੇਅਰ ਦੇਖ ਰਿਹਾ ਹੈ।"
 
 if not df.empty:
@@ -235,3 +224,5 @@ if not df.empty:
 
     current_row = 2
     if show_rsi:
+        fig.add_trace(go.Scatter(x=df['time'], y=df['RSI'], mode='lines', name='RSI (14)', line=dict(color='violet', width=2)), row=current_row, col=1)
+        fig.add_hline(y=70, line_dash="dash", line_color="red", row=current_row, col=1)
