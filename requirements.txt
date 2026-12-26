@@ -1,0 +1,7 @@
+streamlit
+google-genai
+plotly
+pyotp
+python-dotenv
+NorenRestApiPy
+websocket-client
