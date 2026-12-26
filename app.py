@@ -8,14 +8,23 @@ from dotenv import load_dotenv
 from NorenRestApiPy.NorenApi import NorenApi
 from google import genai
 
-load_dotenv(override=True)
+# 1. ਲੋਕਲ ਕੰਪਿਊਟਰ ਲਈ .env ਫਾਈਲ ਲੋਡ ਕਰਨਾ
+if os.path.exists(r"d:\C DC\dcments\.env"):
+    load_dotenv(r"d:\C DC\dcments\.env", override=True)
+else:
+    load_dotenv(override=True)
 
+# 2. ਸੁਰੱਖਿਅਤ ਤਰੀਕੇ ਨਾਲ Keys ਪੜ੍ਹਨ ਵਾਲਾ ਫੰਕਸ਼ਨ (ਲੈਪਟਾਪ ਅਤੇ ਮੋਬਾਈਲ/Cloud ਦੋਵਾਂ ਲਈ)
 def get_secret(key_name):
-    if key_name in st.secrets:
-        return str(st.secrets[key_name]).strip()
+    try:
+        if key_name in st.secrets:
+            return str(st.secrets[key_name]).strip()
+    except Exception:
+        pass
     return os.getenv(key_name, "").strip()
 
-WATCHLIST_FILE = "watchlist.txt"
+# 3. ਪੱਕੀ ਵਾਚਲਿਸਟ (Watchlist) ਸੈੱਟਅੱਪ
+WATCHLIST_FILE = r"d:\C DC\dcments\watchlist.txt" if os.path.exists(r"d:\C DC\dcments") else "watchlist.txt"
 
 def load_watchlist():
     if os.path.exists(WATCHLIST_FILE):
@@ -30,6 +39,7 @@ def save_watchlist(stocks):
         for s in stocks:
             f.write(f"{s}\n")
 
+# 4. Finvasia (Shoonya) API ਕਲਾਸ
 class ShoonyaApiPy(NorenApi):
     def __init__(self):
         NorenApi.__init__(
