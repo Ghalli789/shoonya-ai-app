@@ -3,12 +3,14 @@ import datetime
 import numpy as np
 import pandas as pd
 import streamlit as st
+import streamlit.components.v1 as components
 import pyotp
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 from dotenv import load_dotenv
 from NorenRestApiPy.NorenApi import NorenApi
 from google import genai
+from streamlit_autorefresh import st_autorefresh
 
 BASE_DIR = r"d:\C DC\dcments" if os.path.exists(r"d:\C DC\dcments") else "."
 env_path = os.path.join(BASE_DIR, ".env")
@@ -24,6 +26,20 @@ def get_secret(key_name):
     except Exception:
         pass
     return os.getenv(key_name, "").strip()
+
+def play_alert_sound():
+    sound_html = """
+    <script>
+    var ctx = new (window.AudioContext || window.webkitAudioContext)();
+    var osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(880, ctx.currentTime);
+    osc.connect(ctx.destination);
+    osc.start();
+    setTimeout(function() { osc.stop(); }, 600);
+    </script>
+    """
+    components.html(sound_html, height=0)
 
 WATCHLIST_FILE = os.path.join(BASE_DIR, "watchlist.txt")
 
@@ -90,11 +106,15 @@ if 'api' not in st.session_state:
 if 'chat_history' not in st.session_state:
     st.session_state.chat_history = []
 
-st.sidebar.header("🔌 ਮੋਡ ਚੁਣੋ (Online / Offline)")
-app_mode = st.sidebar.radio(
-    "ਚਾਰਟ ਕਿਵੇਂ ਦੇਖਣਾ ਹੈ?",
-    ["🌐 Shoonya Live (ਆਨਲਾਈਨ)", "📂 Offline Saved Chart (ਬਿਨਾਂ ਇੰਟਰਨੈੱਟ)"]
-)
+st.sidebar.header("🔄 ਲਾਈਵ ਆਟੋ-ਰਿਫ੍ਰੈਸ਼")
+auto_refresh_on = st.sidebar.checkbox("ਆਟੋ-ਰਿਫ੍ਰੈਸ਼ ਚਾਲੂ ਕਰੋ", value=False)
+refresh_sec = st.sidebar.selectbox("ਅੱਪਡੇਟ ਸਮਾਂ:", [5, 10, 30, 60, 300], index=2, format_func=lambda x: f"ਹਰ {x} ਸਕਿੰਟ ਬਾਅਦ")
+
+if auto_refresh_on:
+    st_autorefresh(interval=refresh_sec * 1000, key="live_market_refresh")
+
+st.sidebar.header("🔌 ਮੋਡ ਚੁਣੋ")
+app_mode = st.sidebar.radio("ਚਾਰਟ ਮੋਡ:", ["🌐 Shoonya Live (ਆਨਲਾਈਨ)", "📂 Offline Saved Chart (ਬਿਨਾਂ ਇੰਟਰਨੈੱਟ)"])
 
 if "Shoonya Live" in app_mode:
     if not st.session_state.logged_in:
@@ -108,12 +128,8 @@ if "Shoonya Live" in app_mode:
 
                 otp = pyotp.TOTP(totp_secret).now()
                 ret = st.session_state.api.login(
-                    userid=user_id,
-                    password=password,
-                    twoFA=otp,
-                    vendor_code=vendor_code,
-                    api_secret=api_secret,
-                    imei='abc1234'
+                    userid=user_id, password=password, twoFA=otp,
+                    vendor_code=vendor_code, api_secret=api_secret, imei='abc1234'
                 )
                 if ret and ret.get('stat') == 'Ok':
                     st.session_state.logged_in = True
@@ -139,11 +155,12 @@ if st.sidebar.button("➕ ਵਾਚਲਿਸਟ ਵਿੱਚ ਸੇਵ ਕਰੋ
         st.sidebar.success(f"✅ {clean_stock} ਸੇਵ ਹੋ ਗਿਆ!")
         st.rerun()
 
-st.sidebar.header("🔔 ਆਟੋਮੈਟਿਕ ਪ੍ਰਾਈਸ ਅਲਰਟ")
-target_high = st.sidebar.number_input("ਉੱਪਰਲਾ ਟਾਰਗੇਟ ਅਲਰਟ (₹):", min_value=0.0, value=0.0, step=1.0)
-target_low = st.sidebar.number_input("ਹੇਠਲਾ ਸਟੌਪ-ਲੌਸ ਅਲਰਟ (₹):", min_value=0.0, value=0.0, step=1.0)
+st.sidebar.header("🔔 ਆਵਾਜ਼ ਵਾਲਾ ਪ੍ਰਾਈਸ ਅਲਰਟ")
+target_high = st.sidebar.number_input("ਉੱਪਰਲਾ ਟਾਰਗੇਟ (₹):", min_value=0.0, value=0.0, step=1.0)
+target_low = st.sidebar.number_input("ਹੇਠਲਾ ਸਟੌਪ-ਲੌਸ (₹):", min_value=0.0, value=0.0, step=1.0)
 
 st.sidebar.header("📈 ਤਕਨੀਕੀ ਇੰਡੀਕੇਟਰ")
+show_signals = st.sidebar.checkbox("🎯 AI Multi-Indicator BUY/SELL ਤੀਰ", value=True)
 show_st = st.sidebar.checkbox("SuperTrend (10, 3)", value=True)
 show_ema = st.sidebar.checkbox("EMA 20 ਅਤੇ EMA 50", value=True)
 show_bb = st.sidebar.checkbox("Bollinger Bands", value=False)
@@ -151,8 +168,7 @@ show_rsi = st.sidebar.checkbox("RSI (14) ਮੀਟਰ", value=True)
 show_macd = st.sidebar.checkbox("MACD (12, 26, 9)", value=True)
 interval_min = st.sidebar.selectbox("ਕੈਂਡਲ ਸਮਾਂ (ਮਿੰਟ):", ["1", "5", "15", "60"], index=1)
 
-tab1, tab2 = st.tabs(["📈 ਸਟਾਕ ਚਾਰਟ + ਅਲਰਟ + AI ਚੈਟ", "⛓️ ਨਿਫਟੀ / ਬੈਂਕ-ਨਿਫਟੀ ਆਪਸ਼ਨ ਚੇਨ (Option Chain)"])
-
+tab1, tab2 = st.tabs(["📈 ਸਟਾਕ ਚਾਰਟ + ਅਲਰਟ + AI ਚੈਟ", "⛓️ NIFTY / BANKNIFTY / SENSEX ਆਪਸ਼ਨ ਚੇਨ"])
 with tab1:
     df = pd.DataFrame()
     clean_sym = selected_stock.replace('.NS', '').replace('-EQ', '').upper()
@@ -190,9 +206,11 @@ with tab1:
         latest_price = float(df['intc'].iloc[-1])
 
         if target_high > 0 and latest_price >= target_high:
-            st.error(f"🚨 **PRICE ALERT!** {clean_sym} ਦੀ ਕੀਮਤ (₹{latest_price}) ਤੁਹਾਡੇ ਉੱਪਰਲੇ ਟਾਰਗੇਟ (₹{target_high}) ਤੋਂ ਉੱਪਰ ਪਹੁੰਚ ਗਈ ਹੈ!")
+            st.error(f"🚨 **PRICE ALERT!** {clean_sym} ਦੀ ਕੀਮਤ (₹{latest_price}) ਟਾਰਗੇਟ (₹{target_high}) ਤੋਂ ਉੱਪਰ ਪਹੁੰਚ ਗਈ ਹੈ!")
+            play_alert_sound()
         if target_low > 0 and latest_price <= target_low:
-            st.warning(f"⚠️ **STOP-LOSS ALERT!** {clean_sym} ਦੀ ਕੀਮਤ (₹{latest_price}) ਤੁਹਾਡੇ ਹੇਠਲੇ ਪੱਧਰ (₹{target_low}) ਤੋਂ ਹੇਠਾਂ ਆ ਗਈ ਹੈ!")
+            st.warning(f"⚠️ **STOP-LOSS ALERT!** {clean_sym} ਦੀ ਕੀਮਤ (₹{latest_price}) ਹੇਠਲੇ ਪੱਧਰ (₹{target_low}) ਤੋਂ ਹੇਠਾਂ ਆ ਗਈ ਹੈ!")
+            play_alert_sound()
 
         df = calculate_supertrend(df)
         df['EMA20'] = df['intc'].ewm(span=20, adjust=False).mean()
@@ -214,6 +232,21 @@ with tab1:
         df['MACD_Signal'] = df['MACD'].ewm(span=9, adjust=False).mean()
         df['MACD_Hist'] = df['MACD'] - df['MACD_Signal']
 
+        bull_cond = (
+            (df['ST_Direction'] == True) &
+            (df['EMA20'] > df['EMA50']) &
+            (df['MACD'] > df['MACD_Signal']) &
+            (df['RSI'] > 50) & (df['RSI'] < 75)
+        )
+        bear_cond = (
+            (df['ST_Direction'] == False) &
+            (df['EMA20'] < df['EMA50']) &
+            (df['MACD'] < df['MACD_Signal']) &
+            (df['RSI'] < 50) & (df['RSI'] > 25)
+        )
+        df['Buy_Signal'] = np.where(bull_cond & (~bull_cond.shift(1).fillna(False)), df['intl'] * 0.997, np.nan)
+        df['Sell_Signal'] = np.where(bear_cond & (~bear_cond.shift(1).fillna(False)), df['inth'] * 1.003, np.nan)
+
         total_rows = 1 + (1 if show_rsi else 0) + (1 if show_macd else 0)
         row_heights = [0.55, 0.22, 0.23] if total_rows == 3 else ([0.7, 0.3] if total_rows == 2 else [1.0])
 
@@ -229,3 +262,164 @@ with tab1:
             st_up = df['SuperTrend'].where(df['ST_Direction'] == True)
             st_down = df['SuperTrend'].where(df['ST_Direction'] == False)
             fig.add_trace(go.Scatter(x=df['time'], y=st_up, mode='lines', name='SuperTrend (Bullish)', line=dict(color='lime', width=2.5)), row=1, col=1)
+            fig.add_trace(go.Scatter(x=df['time'], y=st_down, mode='lines', name='SuperTrend (Bearish)', line=dict(color='red', width=2.5)), row=1, col=1)
+
+        if show_signals:
+            fig.add_trace(go.Scatter(
+                x=df['time'], y=df['Buy_Signal'], mode='markers+text',
+                name='AI BUY ਸਿਗਨਲ', text=['BUY']*len(df), textposition='bottom center',
+                marker=dict(symbol='triangle-up', size=15, color='lime', line=dict(width=1.5, color='black'))
+            ), row=1, col=1)
+            fig.add_trace(go.Scatter(
+                x=df['time'], y=df['Sell_Signal'], mode='markers+text',
+                name='AI SELL ਸਿਗਨਲ', text=['SELL']*len(df), textposition='top center',
+                marker=dict(symbol='triangle-down', size=15, color='red', line=dict(width=1.5, color='black'))
+            ), row=1, col=1)
+
+        if show_ema:
+            fig.add_trace(go.Scatter(x=df['time'], y=df['EMA20'], mode='lines', name='EMA 20', line=dict(color='orange', width=1.5)), row=1, col=1)
+            fig.add_trace(go.Scatter(x=df['time'], y=df['EMA50'], mode='lines', name='EMA 50', line=dict(color='cyan', width=1.5)), row=1, col=1)
+
+        if show_bb:
+            fig.add_trace(go.Scatter(x=df['time'], y=df['BB_Upper'], mode='lines', name='BB Upper', line=dict(color='gray', dash='dot')), row=1, col=1)
+            fig.add_trace(go.Scatter(x=df['time'], y=df['BB_Lower'], mode='lines', name='BB Lower', line=dict(color='gray', dash='dot')), row=1, col=1)
+
+        current_row = 2
+        if show_rsi:
+            fig.add_trace(go.Scatter(x=df['time'], y=df['RSI'], mode='lines', name='RSI (14)', line=dict(color='violet', width=2)), row=current_row, col=1)
+            fig.add_hline(y=70, line_dash="dash", line_color="red", row=current_row, col=1)
+            fig.add_hline(y=30, line_dash="dash", line_color="green", row=current_row, col=1)
+            fig.update_yaxes(title_text="RSI", range=[0, 100], row=current_row, col=1)
+            current_row += 1
+
+        if show_macd:
+            colors = ['green' if val >= 0 else 'red' for val in df['MACD_Hist']]
+            fig.add_trace(go.Bar(x=df['time'], y=df['MACD_Hist'], name='MACD Hist', marker_color=colors), row=current_row, col=1)
+            fig.add_trace(go.Scatter(x=df['time'], y=df['MACD'], mode='lines', name='MACD Line', line=dict(color='dodgerblue', width=1.5)), row=current_row, col=1)
+            fig.add_trace(go.Scatter(x=df['time'], y=df['MACD_Signal'], mode='lines', name='Signal Line', line=dict(color='orange', width=1.5)), row=current_row, col=1)
+            fig.update_yaxes(title_text="MACD", row=current_row, col=1)
+
+        fig.update_layout(title=f"ਚਾਰਟ: {clean_sym} ({interval_min}-ਮਿੰਟ)", xaxis_rangeslider_visible=False, height=650)
+        st.plotly_chart(fig, use_container_width=True)
+
+        col_btn1, col_btn2 = st.columns(2)
+        with col_btn1:
+            chart_html = fig.to_html(include_plotlyjs='cdn')
+            st.download_button(
+                label=f"📥 {clean_sym} ਚਾਰਟ ਫਾਈਲ ਡਾਊਨਲੋਡ ਕਰੋ",
+                data=chart_html,
+                file_name=f"{clean_sym}_chart.html",
+                mime="text/html"
+            )
+        with col_btn2:
+            if st.button("🧠 ਸਾਰੇ 5 ਇੰਡੀਕੇਟਰਾਂ ਦਾ AI ਸਿਗਨਲ ਵਿਸ਼ਲੇਸ਼ਣ ਲਓ"):
+                try:
+                    latest = df.iloc[-1]
+                    st_txt = "Bullish (ਹਰਾ)" if latest['ST_Direction'] else "Bearish (ਲਾਲ)"
+                    ema_txt = "Bullish (EMA20 > EMA50)" if latest['EMA20'] > latest['EMA50'] else "Bearish (EMA20 < EMA50)"
+                    macd_txt = "Bullish (MACD > Signal)" if latest['MACD'] > latest['MACD_Signal'] else "Bearish (MACD < Signal)"
+                    bb_txt = "Upper Band ਦੇ ਨੇੜੇ" if latest['intc'] > latest['SMA20'] else "Lower Band ਦੇ ਨੇੜੇ"
+
+                    full_ind_data = (
+                        f"ਸ਼ੇਅਰ: {clean_sym} | ਮੌਜੂਦਾ ਕੀਮਤ: ₹{latest['intc']}\n"
+                        f"1. SuperTrend (10,3): {st_txt} (ਪੱਧਰ: {round(latest['SuperTrend'], 2)})\n"
+                        f"2. EMA 20 vs 50: {ema_txt} (EMA20: {round(latest['EMA20'], 2)}, EMA50: {round(latest['EMA50'], 2)})\n"
+                        f"3. RSI (14): {round(latest['RSI'], 2)}\n"
+                        f"4. MACD: {macd_txt} (MACD: {round(latest['MACD'], 2)}, Signal: {round(latest['MACD_Signal'], 2)})\n"
+                        f"5. Bollinger Bands: {bb_txt} (Upper: {round(latest['BB_Upper'], 2)}, Lower: {round(latest['BB_Lower'], 2)})"
+                    )
+                    api_key = get_secret("GEMINI_API_KEY")
+                    client = genai.Client(api_key=api_key)
+                    ai_prompt = (
+                        "ਤੁਸੀਂ ਇੱਕ ਤਕਨੀਕੀ ਚਾਰਟ ਵਿਸ਼ਲੇਸ਼ਕ ਹੋ। ਹੇਠਾਂ ਦਿੱਤੇ ਸਾਰੇ 5 ਇੰਡੀਕੇਟਰਾਂ ਦਾ ਇਕੱਠਾ ਵਿਸ਼ਲੇਸ਼ਣ ਕਰਕੇ ਪੰਜਾਬੀ ਵਿੱਚ ਦੱਸੋ:\n"
+                        "1. ਪੰਜਾਂ ਵਿੱਚੋਂ ਕਿੰਨੇ ਇੰਡੀਕੇਟਰ ਤੇਜ਼ੀ (Bullish) ਅਤੇ ਕਿੰਨੇ ਮੰਦੀ (Bearish) ਦਿਖਾ ਰਹੇ ਹਨ?\n"
+                        "2. ਸਾਰਿਆਂ ਨੂੰ ਮਿਲਾ ਕੇ ਤਕਨੀਕੀ ਸਿਗਨਲ (Strong Bullish / Bullish / Neutral / Bearish / Strong Bearish) ਕੀ ਬਣ ਰਿਹਾ ਹੈ?\n"
+                        "(ਨੋਟ: ਕੋਈ ਸਿੱਧੀ ਖਰੀਦਣ ਜਾਂ ਵੇਚਣ ਦੀ ਸਲਾਹ ਨਾ ਦਿਓ, ਸਿਰਫ਼ ਤਕਨੀਕੀ ਸੰਕੇਤ ਸਮਝਾਓ।)\n"
+                        + full_ind_data
+                    )
+                    with st.spinner("AI ਸਾਰੇ 5 ਇੰਡੀਕੇਟਰਾਂ ਨੂੰ ਮਿਲਾ ਕੇ ਸਿਗਨਲ ਤਿਆਰ ਕਰ ਰਿਹਾ ਹੈ..."):
+                        res = client.models.generate_content(model="gemini-3.5-flash-lite", contents=ai_prompt)
+                        st.info(res.text)
+                except Exception as e:
+                    st.error(f"AI ਵਿਸ਼ਲੇਸ਼ਣ ਵਿੱਚ ਸਮੱਸਿਆ: {e}")
+
+        latest = df.iloc[-1]
+        st_status = "ਉੱਪਰ ਵੱਲ (Bullish)" if latest['ST_Direction'] else "ਹੇਠਾਂ ਵੱਲ (Bearish)"
+        chart_context = f"ਸ਼ੇਅਰ: {clean_sym} | ਕੀਮਤ: {latest['intc']} | SuperTrend: {st_status} | MACD: {round(latest['MACD'], 2)} | RSI: {round(latest['RSI'], 2)}"
+
+    st.divider()
+    st.subheader("💬 AI ਚਾਰਟ ਸਹਾਇਕ ਨਾਲ ਗੱਲਬਾਤ ਕਰੋ")
+    if st.button("🗑️ ਚੈਟ ਸਾਫ਼ ਕਰੋ"):
+        st.session_state.chat_history = []
+        st.rerun()
+
+    for msg in st.session_state.chat_history:
+        with st.chat_message(msg["role"]):
+            st.write(msg["content"])
+
+    user_question = st.chat_input("ਚਾਰਟ ਜਾਂ ਸਟਾਕ ਮਾਰਕੀਟ ਬਾਰੇ ਸਵਾਲ ਪੰਜਾਬੀ ਵਿੱਚ ਲਿਖੋ...")
+    if user_question:
+        st.session_state.chat_history.append({"role": "user", "content": user_question})
+        with st.chat_message("user"):
+            st.write(user_question)
+        with st.chat_message("assistant"):
+            try:
+                api_key = get_secret("GEMINI_API_KEY")
+                client = genai.Client(api_key=api_key)
+                history_text = "\n".join([f"{m['role']}: {m['content']}" for m in st.session_state.chat_history[-6:]])
+                prompt = f"ਤੁਸੀਂ ਪੰਜਾਬੀ ਸਟਾਕ ਮਾਰਕੀਟ ਅਤੇ ਤਕਨੀਕੀ ਚਾਰਟ ਸਹਾਇਕ ਹੋ। ਸਪੱਸ਼ਟ ਪੰਜਾਬੀ ਵਿੱਚ ਜਵਾਬ ਦਿਓ (ਕੋਈ ਖਰੀਦਣ/ਵੇਚਣ ਦੀ ਸਲਾਹ ਨਾ ਦਿਓ)।\n{chart_context}\nਪਿਛਲੀ ਗੱਲਬਾਤ:\n{history_text}\nਸਵਾਲ: {user_question}"
+                response = client.models.generate_content(model="gemini-3.5-flash-lite", contents=prompt)
+                st.write(response.text)
+                st.session_state.chat_history.append({"role": "assistant", "content": response.text})
+            except Exception as e:
+                st.error(f"📴 AI ਨਾਲ ਜੁੜਨ ਵਿੱਚ ਸਮੱਸਿਆ: {e}")
+
+with tab2:
+    st.subheader("⛓️ NIFTY, BANKNIFTY ਅਤੇ SENSEX ਲਾਈਵ ਆਪਸ਼ਨ ਚੇਨ")
+    if not st.session_state.logged_in:
+        st.info("👈 ਆਪਸ਼ਨ ਚੇਨ ਦੇਖਣ ਲਈ ਪਹਿਲਾਂ ਖੱਬੇ ਪਾਸੇ **'Shoonya Live'** ਚੁਣ ਕੇ **'Shoonya ਨਾਲ ਸਿੱਧਾ ਜੁੜੋ'** ਬਟਨ ਦਬਾਓ (ਸੋਮਵਾਰ-ਸ਼ੁੱਕਰਵਾਰ)।")
+    else:
+        col1, col2 = st.columns(2)
+        index_choice = col1.selectbox("ਇੰਡੈਕਸ ਚੁਣੋ:", ["NIFTY", "BANKNIFTY", "SENSEX"])
+        strike_count = col2.slider("ਉੱਪਰ-ਹੇਠਾਂ ਕਿੰਨੀਆਂ ਸਟ੍ਰਾਈਕਾਂ (Strikes) ਦੇਖਣੀਆਂ ਹਨ?", 3, 15, 6)
+
+        if st.button("🔄 ਲਾਈਵ ਆਪਸ਼ਨ ਚੇਨ ਲਿਆਓ") or auto_refresh_on:
+            try:
+                if index_choice == "NIFTY":
+                    idx_exch, opt_exch, idx_token = "NSE", "NFO", "26000"
+                elif index_choice == "BANKNIFTY":
+                    idx_exch, opt_exch, idx_token = "NSE", "NFO", "26009"
+                else:
+                    idx_exch, opt_exch, idx_token = "BSE", "BFO", "1"
+
+                quote = st.session_state.api.get_quotes(exchange=idx_exch, token=idx_token)
+                spot_price = float(quote['lp'])
+                st.metric(label=f"{index_choice} ਮੌਜੂਦਾ ਸਪੌਟ ਕੀਮਤ (Spot Price)", value=f"₹{spot_price}")
+
+                search_opt = st.session_state.api.searchscrip(exchange=opt_exch, searchtext=f"{index_choice} ")
+                if search_opt and search_opt.get('values'):
+                    sample_tsym = search_opt['values'][0]['tsym']
+                    oc_data = st.session_state.api.get_option_chain(
+                        exchange=opt_exch,
+                        tradingsymbol=sample_tsym,
+                        strikeprice=spot_price,
+                        count=strike_count
+                    )
+                    if oc_data and oc_data.get('values'):
+                        oc_df = pd.DataFrame(oc_data['values'])
+                        cols_to_show = [c for c in ['tsym', 'optt', 'strprc', 'lp', 'oi', 'v'] if c in oc_df.columns]
+                        st.dataframe(oc_df[cols_to_show], use_container_width=True)
+
+                        api_key = get_secret("GEMINI_API_KEY")
+                        client = genai.Client(api_key=api_key)
+                        oc_summary = oc_df[cols_to_show].to_string()
+                        ai_oc = client.models.generate_content(
+                            model="gemini-3.5-flash-lite",
+                            contents=f"ਹੇਠਾਂ {index_choice} (Spot: {spot_price}) ਦੀ ਆਪਸ਼ਨ ਚੇਨ ਦਿੱਤੀ ਹੈ (CE=Call, PE=Put, oi=Open Interest)। ਆਮ ਪੰਜਾਬੀ ਵਿੱਚ ਦੱਸੋ ਕਿ ਕਿਸ ਸਟ੍ਰਾਈਕ 'ਤੇ ਜ਼ਿਆਦਾ OI ਹੈ ਅਤੇ ਮਾਰਕੀਟ ਦੀ ਸਪੋਰਟ/ਰੈਜ਼ਿਸਟੈਂਸ ਕਿੱਥੇ ਬਣ ਰਹੀ ਹੈ (ਕੋਈ ਟ੍ਰੇਡਿੰਗ ਸਲਾਹ ਨਾ ਦਿਓ):\n{oc_summary}"
+                        )
+                        st.info(ai_oc.text)
+                    else:
+                        st.warning("⚠️ ਆਪਸ਼ਨ ਚੇਨ ਡੇਟਾ ਪ੍ਰਾਪਤ ਨਹੀਂ ਹੋਇਆ।")
+            except Exception as e:
+                st.error(f"ਆਪਸ਼ਨ ਚੇਨ ਲਿਆਉਣ ਵਿੱਚ ਐਰਰ: {e}")
+  
