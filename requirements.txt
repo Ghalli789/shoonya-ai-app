@@ -5,3 +5,4 @@ pyotp
 python-dotenv
 NorenRestApiPy
 websocket-client
+streamlit-autorefresh
