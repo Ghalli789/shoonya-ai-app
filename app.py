@@ -333,15 +333,17 @@ with tab1:
 
         col_btn1, col_btn2 = st.columns(2)
         with col_btn1:
-            chart_html = fig.to_html(include_plotlyjs='cdn')
-            st.download_button(
-                label=f"📥 {clean_sym} ਚਾਰਟ ਫਾਈਲ ਡਾਊਨਲੋਡ ਕਰੋ",
-                data=chart_html,
-                file_name=f"{clean_sym}_chart.html",
-                mime="text/html"
-            )
-        with col_btn2:
-            if st.button("🧠 ਸਾਰੇ 5 ਇੰਡੀਕੇਟਰਾਂ ਦਾ AI ਸਿਗਨਲ ਵਿਸ਼ਲੇਸ਼ਣ ਲਓ"):
+            if 'fig' in locals():
+                chart_html = fig.to_html(include_plotlyjs='cdn')
+                st.download_button(
+                    label=f"📥 {clean_sym} AI ਚਾਰਟ ਡਾਊਨਲੋਡ ਕਰੋ",
+                    data=chart_html,
+                    file_name=f"{clean_sym}_chart.html",
+                    mime="text/html"
+                )
+            else:
+                st.info("💡 AI ਚਾਰਟ ਡਾਊਨਲੋਡ ਕਰਨ ਲਈ ਉੱਪਰ 'ਪ੍ਰੋ AI 5-ਇੰਡੀਕੇਟਰ ਚਾਰਟ' ਚੁਣੋ।")
+
                 try:
                     latest = df.iloc[-1]
                     st_txt = "Bullish (ਹਰਾ)" if latest['ST_Direction'] else "Bearish (ਲਾਲ)"
