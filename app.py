@@ -51,7 +51,7 @@ def save_watchlist(stocks):
 def calculate_supertrend(df, period=10, multiplier=3):
     hl2 = (df['inth'] + df['intl']) / 2
     tr1 = df['inth'] - df['intl']
-    tr2 = (df['inth'] - df['intc'].shift()).abs()
+    tr2 = df['inth'] - df['intc'].shift()).abs()
     tr3 = (df['intl'] - df['intc'].shift()).abs()
     tr = pd.concat([tr1, tr2, tr3], axis=1).max(axis=1)
     atr = tr.ewm(alpha=1/period, adjust=False).mean()
@@ -85,7 +85,7 @@ class ShoonyaApiPy(NorenApi):
         )
 
 st.set_page_config(page_title="Shoonya AI ਪ੍ਰੋ ਡੈਸ਼ਬੋਰਡ", layout="wide")
-st.title("📊 Finvasia (Shoonya) AI ਪ੍ਰੋ ਚਾਰਟ, ਸਰਚ ਅਤੇ ਅਲਰਟ")
+st.title("📊 Finvasia (Shoonya) AI ਪ੍ਰੋ ਚਾਰਟ, GoCharting ਅਤੇ ਅਲਰਟ")
 
 if 'api' not in st.session_state:
     st.session_state.api = ShoonyaApiPy()
@@ -156,14 +156,11 @@ if live_search_query.strip():
     else:
         yf_search_url = "".join(["https://", "query2.finance.", "yahoo.com", "/v1/finance/search"])
         resp = requests.get(yf_search_url, params={"q": q_text, "quotesCount": 15}, headers={"User-Agent": "Mozilla/5.0"}, timeout=5)
-        for q_item in resp.json().get("quotes", []):
-            sym = q_item.get("symbol", "")
-            if sym.endswith(".NS") or sym.endswith(".BO") or sym.startswith("^"):
-                search_matches[f"{sym.replace('.NS', '')} — {q_item.get('shortname', sym)}"] = {"sym": sym, "exch": "YF", "token": None}
-
-
-
-
+        if resp.status_code == 200:
+            for q_item in resp.json().get("quotes", []):
+                sym = q_item.get("symbol", "")
+                if sym.endswith(".NS") or sym.endswith(".BO") or sym.startswith("^"):
+                    search_matches[f"{sym.replace('.NS', '')} — {q_item.get('shortname', sym)}"] = {"sym": sym, "exch": "YF", "token": None}
 
     if search_matches:
         chosen_label = st.sidebar.selectbox("👇 ਹੇਠਾਂ ਮਿਲਦੇ-ਜੁਲਦੇ ਸਟਾਕ ਚੁਣੋ:", list(search_matches.keys()))
@@ -202,7 +199,7 @@ show_rsi = st.sidebar.checkbox("RSI (14) ਮੀਟਰ", value=True)
 show_macd = st.sidebar.checkbox("MACD (12, 26, 9)", value=True)
 interval_min = st.sidebar.selectbox("ਕੈਂਡਲ ਸਮਾਂ (ਮਿੰਟ):", ["1", "5", "15", "60"], index=1)
 
-tab1, tab2 = st.tabs(["📈 ਸਟਾਕ ਚਾਰਟ + ਅਲਰਟ + AI ਚੈਟ", "⛓️ NIFTY / BANKNIFTY / SENSEX ਆਪਸ਼ਨ ਚੇਨ"])
+tab1, tab2 = st.tabs(["📈 ਸਟਾਕ ਚਾਰਟ + GoCharting + AI ਚੈਟ", "⛓️ NIFTY / BANKNIFTY / SENSEX ਆਪਸ਼ਨ ਚੇਨ"])
 
 with tab1:
     df = pd.DataFrame()
@@ -228,7 +225,6 @@ with tab1:
                     'intv': pd.to_numeric(yf_df['Volume'])
                 })
                 df.to_csv(offline_file, index=False)
-                st.success(f"⚡ {clean_sym} ਦਾ ਲਾਈਵ ਮਾਰਕੀਟ ਚਾਰਟ ਚੱਲ ਰਿਹਾ ਹੈ!")
         except Exception as e:
             st.error(f"ਬੈਕਅੱਪ ਚਾਰਟ ਐਰਰ: {e}")
 
@@ -300,61 +296,37 @@ with tab1:
         df['Buy_Signal'] = np.where(bull_cond & (~bull_cond.shift(1).fillna(False)), df['intl'] * 0.997, np.nan)
         df['Sell_Signal'] = np.where(bear_cond & (~bear_cond.shift(1).fillna(False)), df['inth'] * 1.003, np.nan)
 
-        total_rows = 1 + (1 if show_rsi else 0) + (1 if show_macd else 0)
-        row_heights = [0.55, 0.22, 0.23] if total_rows == 3 else ([0.7, 0.3] if total_rows == 2 else [1.0])
+        curr_p = round(float(df['intc'].iloc[-1]), 2)
+        prev_p = round(float(df['intc'].iloc[-2]), 2)
+        chg_p = round(curr_p - prev_p, 2)
+        day_high = round(float(df['inth'].tail(75).max()), 2)
+        day_low = round(float(df['intl'].tail(75).min()), 2)
+        trend_label = "🟢 ਤੇਜ਼ੀ (BULLISH)" if df['ST_Direction'].iloc[-1] else "🔴 ਮੰਦੀ (BEARISH)"
 
-        fig = make_subplots(rows=total_rows, cols=1, shared_xaxes=True, vertical_spacing=0.04, row_heights=row_heights)
-        fig.add_trace(go.Candlestick(x=df['time'], open=df['into'], high=df['inth'], low=df['intl'], close=df['intc'], name="ਕੀਮਤ"), row=1, col=1)
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric(f"💰 {clean_sym} ਕੀਮਤ", f"₹{curr_p}", f"{chg_p}")
+        m2.metric("📈 ਉੱਚ ਪੱਧਰ (High)", f"₹{day_high}")
+        m3.metric("📉 ਹੇਠਲਾ ਪੱਧਰ (Low)", f"₹{day_low}")
+        m4.metric("🧭 AI ਰੁਝਾਨ", trend_label)
 
-        if target_high > 0:
-            fig.add_hline(y=target_high, line_dash="dash", line_color="lime", annotation_text=f"Target: {target_high}", row=1, col=1)
-        if target_low > 0:
-            fig.add_hline(y=target_low, line_dash="dash", line_color="red", annotation_text=f"Alert Low: {target_low}", row=1, col=1)
+        chart_provider = st.radio(
+            "📺 ਚਾਰਟ ਪਲੇਟਫਾਰਮ ਚੁਣੋ:",
+            ["📊 GoCharting (ਬਿਨਾਂ ਇੰਡੀਕੇਟਰ ਲਿਮਿਟ)", "📈 TradingView ਲਾਈਵ ਚਾਰਟ", "🤖 ਪ੍ਰੋ AI 5-ਇੰਡੀਕੇਟਰ ਚਾਰਟ"],
+            horizontal=True
+        )
 
-        if show_st:
-            fig.add_trace(go.Scatter(x=df['time'], y=df['SuperTrend'].where(df['ST_Direction'] == True), mode='lines', name='SuperTrend (Bullish)', line=dict(color='lime', width=2.5)), row=1, col=1)
-            fig.add_trace(go.Scatter(x=df['time'], y=df['SuperTrend'].where(df['ST_Direction'] == False), mode='lines', name='SuperTrend (Bearish)', line=dict(color='red', width=2.5)), row=1, col=1)
+        gc_sym = clean_sym.replace("^NSEI", "NIFTY").replace("^NSEBANK", "BANKNIFTY").replace("^BSESN", "SENSEX")
+        gocharting_url = "".join(["https://", "gocharting.com", "/terminal?ticker=NSE:", gc_sym])
 
-        if show_signals:
-            fig.add_trace(go.Scatter(
-                x=df['time'], y=df['Buy_Signal'], mode='markers+text',
-                name='AI BUY ਸਿਗਨਲ', text=['BUY']*len(df), textposition='bottom center',
-                marker=dict(symbol='triangle-up', size=15, color='lime', line=dict(width=1.5, color='black'))
-            ), row=1, col=1)
-            fig.add_trace(go.Scatter(
-                x=df['time'], y=df['Sell_Signal'], mode='markers+text',
-                name='AI SELL ਸਿਗਨਲ', text=['SELL']*len(df), textposition='top center',
-                marker=dict(symbol='triangle-down', size=15, color='red', line=dict(width=1.5, color='black'))
-            ), row=1, col=1)
+        if "GoCharting" in chart_provider:
+            st.link_button(f"🚀 {gc_sym} ਨੂੰ ਪੂਰੀ ਸਕ੍ਰੀਨ GoCharting 'ਤੇ ਖੋਲ੍ਹੋ (ਬਿਨਾਂ ਲਿਮਿਟ)", gocharting_url)
+            components.iframe(gocharting_url, height=620, scrolling=True)
 
-
-        if show_ema:
-            fig.add_trace(go.Scatter(x=df['time'], y=df['EMA20'], mode='lines', name='EMA 20', line=dict(color='orange', width=1.5)), row=1, col=1)
-            fig.add_trace(go.Scatter(x=df['time'], y=df['EMA50'], mode='lines', name='EMA 50', line=dict(color='cyan', width=1.5)), row=1, col=1)
-
-        if show_bb:
-            fig.add_trace(go.Scatter(x=df['time'], y=df['BB_Upper'], mode='lines', name='BB Upper', line=dict(color='gray', dash='dot')), row=1, col=1)
-            fig.add_trace(go.Scatter(x=df['time'], y=df['BB_Lower'], mode='lines', name='BB Lower', line=dict(color='gray', dash='dot')), row=1, col=1)
-
-        current_row = 2
-        if show_rsi:
-            fig.add_trace(go.Scatter(x=df['time'], y=df['RSI'], mode='lines', name='RSI (14)', line=dict(color='violet', width=2)), row=current_row, col=1)
-            fig.add_hline(y=70, line_dash="dash", line_color="red", row=current_row, col=1)
-            fig.add_hline(y=30, line_dash="dash", line_color="green", row=current_row, col=1)
-            fig.update_yaxes(title_text="RSI", range=[0, 100], row=current_row, col=1)
-            current_row += 1
-
-        if show_macd:
-            colors = ['green' if val >= 0 else 'red' for val in df['MACD_Hist']]
-            fig.add_trace(go.Bar(x=df['time'], y=df['MACD_Hist'], name='MACD Hist', marker_color=colors), row=current_row, col=1)
-            fig.add_trace(go.Scatter(x=df['time'], y=df['MACD'], mode='lines', name='MACD Line', line=dict(color='dodgerblue', width=1.5)), row=current_row, col=1)
-            fig.add_trace(go.Scatter(x=df['time'], y=df['MACD_Signal'], mode='lines', name='Signal Line', line=dict(color='orange', width=1.5)), row=current_row, col=1)
-            fig.update_yaxes(title_text="MACD", row=current_row, col=1)
-
-        fig.update_layout(title=f"ਚਾਰਟ: {clean_sym} ({interval_min}-ਮਿੰਟ)", xaxis_rangeslider_visible=False, height=650)
-        st.plotly_chart(fig, use_container_width=True)
-       
-       
+        elif "TradingView" in chart_provider:
+            tv_symbol = f"NSE:{clean_sym}" if not clean_sym.startswith("^") else ("NSE:NIFTY" if "NSEI" in clean_sym else ("NSE:BANKNIFTY" if "NSEBANK" in clean_sym else "BSE:SENSEX"))
+            tv_script = "".join(["https://", "https://tradingview.com", "/tv.js"])
+            tv_widget_html = f"""
+        col_btn1, col_btn2 = st.columns(2)
         with col_btn1:
             chart_html = fig.to_html(include_plotlyjs='cdn')
             st.download_button(
