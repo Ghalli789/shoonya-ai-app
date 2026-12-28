@@ -322,7 +322,7 @@ with tab1:
         gocharting_fut_url = "".join(["https://", "gocharting.com", "/terminal?ticker=NFO:", gc_sym, "-I"])
 
         if "TradingView" in chart_provider:
-            tv_symbol = f"NSE:{clean_sym}" if not clean_sym.startswith("^") else ("NSE:NIFTY" if "NSEI" in clean_sym else ("NSE:BANKNIFTY" if "NSEBANK" in clean_sym else "BSE:SENSEX"))
+            tv_symbol = f"BSE:{clean_sym}" if not clean_sym.startswith("^") else ("BSE:SENSEX" if "NSEI" in clean_sym else ("NSE:BANKNIFTY" if "NSEBANK" in clean_sym else "BSE:SENSEX"))
             d = chr(46)
             tv_src = "https://s3" + d + "tradingview" + d + "com/tv" + d + "js"
             tv_html = f'<div style="height:580px;"><div id="tv_box" style="height:580px;"></div><script src="{tv_src}"></script><script>new TradingView.widget({{"autosize":true,"symbol":"{tv_symbol}","interval":"{interval_min}","timezone":"Asia/Kolkata","theme":"dark","style":"1","locale":"en","allow_symbol_change":true,"container_id":"tv_box"}});</script></div>'
