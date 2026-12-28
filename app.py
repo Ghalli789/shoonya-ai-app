@@ -154,7 +154,8 @@ if live_search_query.strip():
                     label = f"{item['tsym']} ({exch})"
                     search_matches[label] = {"sym": item['tsym'], "exch": exch, "token": item['token']}
     else:
-        yf_search_url = "https://" + "https://yahoo.com" + "/v1/finance/search"
+               yf_search_url = "".join(["https://", "https://yahoo.com", "/v1/finance/search"])
+
         headers = {"User-Agent": "Mozilla/5.0"}
         try:
             r = requests.get(yf_search_url, params={"q": q_text, "quotesCount": 15}, headers=headers, timeout=5).json()
@@ -305,7 +306,7 @@ with tab1:
         total_rows = 1 + (1 if show_rsi else 0) + (1 if show_macd else 0)
         row_heights = [0.55, 0.22, 0.23] if total_rows == 3 else ([0.7, 0.3] if total_rows == 2 else [1.0])
 
-        fig = make_subplots(rows=total_rows, cols=1, shared_xaxes=True, vertical_spacing=0.04, row_heights=row_heights)
+                fig = make_subplots(rows=total_rows, cols=1, shared_xaxes=True, vertical_spacing=0.04, row_heights=row_heights)
         fig.add_trace(go.Candlestick(x=df['time'], open=df['into'], high=df['inth'], low=df['intl'], close=df['intc'], name="ਕੀਮਤ"), row=1, col=1)
 
         if target_high > 0:
@@ -319,6 +320,34 @@ with tab1:
 
         if show_signals:
             fig.add_trace(go.Scatter(x=df['time'], y=df['Buy_Signal'], mode='markers+text', name='AI BUY ਸਿਗਨਲ', text=['BUY']*len(df), textposition='bottom center', marker=dict(symbol='triangle-up', size=15, color='lime', line=dict(width=1.5, color='black'))), row=1, col=1)
+            fig.add_trace(go.Scatter(x=df['time'], y=df['Sell_Signal'], mode='markers+text', name='AI SELL ਸਿਗਨਲ', text=['SELL']*len(df), textposition='top center', marker=dict(symbol='triangle-down', size=15, color='red', line=dict(width=1.5, color='black'))), row=1, col=1)
+
+        if show_ema:
+            fig.add_trace(go.Scatter(x=df['time'], y=df['EMA20'], mode='lines', name='EMA 20', line=dict(color='orange', width=1.5)), row=1, col=1)
+            fig.add_trace(go.Scatter(x=df['time'], y=df['EMA50'], mode='lines', name='EMA 50', line=dict(color='cyan', width=1.5)), row=1, col=1)
+
+        if show_bb:
+            fig.add_trace(go.Scatter(x=df['time'], y=df['BB_Upper'], mode='lines', name='BB Upper', line=dict(color='gray', dash='dot')), row=1, col=1)
+            fig.add_trace(go.Scatter(x=df['time'], y=df['BB_Lower'], mode='lines', name='BB Lower', line=dict(color='gray', dash='dot')), row=1, col=1)
+
+        current_row = 2
+        if show_rsi:
+            fig.add_trace(go.Scatter(x=df['time'], y=df['RSI'], mode='lines', name='RSI (14)', line=dict(color='violet', width=2)), row=current_row, col=1)
+            fig.add_hline(y=70, line_dash="dash", line_color="red", row=current_row, col=1)
+            fig.add_hline(y=30, line_dash="dash", line_color="green", row=current_row, col=1)
+            fig.update_yaxes(title_text="RSI", range=[0, 100], row=current_row, col=1)
+            current_row += 1
+
+        if show_macd:
+            colors = ['green' if val >= 0 else 'red' for val in df['MACD_Hist']]
+            fig.add_trace(go.Bar(x=df['time'], y=df['MACD_Hist'], name='MACD Hist', marker_color=colors), row=current_row, col=1)
+            fig.add_trace(go.Scatter(x=df['time'], y=df['MACD'], mode='lines', name='MACD Line', line=dict(color='dodgerblue', width=1.5)), row=current_row, col=1)
+            fig.add_trace(go.Scatter(x=df['time'], y=df['MACD_Signal'], mode='lines', name='Signal Line', line=dict(color='orange', width=1.5)), row=current_row, col=1)
+            fig.update_yaxes(title_text="MACD", row=current_row, col=1)
+
+        fig.update_layout(title=f"ਚਾਰਟ: {clean_sym} ({interval_min}-ਮਿੰਟ)", xaxis_rangeslider_visible=False, height=650)
+        st.plotly_chart(fig, use_container_width=True)
+        mode='markers+text', name='AI BUY ਸਿਗਨਲ', text=['BUY']*len(df), textposition='bottom center', marker=dict(symbol='triangle-up', size=15, color='lime', line=dict(width=1.5, color='black'))), row=1, col=1)
         col_btn1, col_btn2 = st.columns(2)
         with col_btn1:
             chart_html = fig.to_html(include_plotlyjs='cdn')
