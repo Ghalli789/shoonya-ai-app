@@ -1,3 +1,348 @@
+import os
+import base64
+import datetime
+import requests
+import numpy as np
+import pandas as pd
+import streamlit as st
+import streamlit.components.v1 as components
+import yfinance as yf
+import plotly.graph_objects as go
+from plotly.subplots import make_subplots
+from dotenv import load_dotenv
+from NorenRestApiPy.NorenApi import NorenApi
+
+from google import genai
+from streamlit_autorefresh import st_autorefresh
+
+BASE_DIR = r"d:\C DC\dcments" if os.path.exists(r"d:\C DC\dcments") else "."
+env_path = os.path.join(BASE_DIR, ".env")
+if os.path.exists(env_path):
+    load_dotenv(env_path, override=True)
+else:
+    load_dotenv(override=True)
+
+def get_secret(key_name):
+    try:
+        if key_name in st.secrets:
+            return str(st.secrets[key_name]).strip()
+    except Exception:
+        pass
+    return os.getenv(key_name, "").strip()
+
+def play_alert_sound():
+    sound_html = "<script>var ctx = new (window.AudioContext || window.webkitAudioContext)();var osc = ctx.createOscillator();osc.type = 'sine';osc.frequency.setValueAtTime(880, ctx.currentTime);osc.connect(ctx.destination);osc.start();setTimeout(function() { osc.stop(); }, 600);</script>"
+    components.html(sound_html, height=0)
+
+WATCHLIST_FILE = os.path.join(BASE_DIR, "watchlist.txt")
+
+def load_watchlist():
+    if os.path.exists(WATCHLIST_FILE):
+        with open(WATCHLIST_FILE, "r") as f:
+            stocks = [line.strip() for line in f if line.strip()]
+            if stocks:
+                return stocks
+    return ["RELIANCE", "SBIN", "TCS", "TATAMOTORS", "HDFCBANK", "INFY"]
+
+def save_watchlist(stocks):
+    with open(WATCHLIST_FILE, "w") as f:
+        for s in stocks:
+            f.write(f"{s}\n")
+
+def calculate_supertrend(df, period=10, multiplier=3):
+    hl2 = (df['inth'] + df['intl']) / 2
+    tr1 = df['inth'] - df['intl']
+    tr2 = (df['inth'] - df['intc'].shift()).abs()
+    tr3 = (df['intl'] - df['intc'].shift()).abs()
+    tr = pd.concat([tr1, tr2, tr3], axis=1).max(axis=1)
+    atr = tr.ewm(alpha=1/period, adjust=False).mean()
+    upperband = hl2 + (multiplier * atr)
+    lowerband = hl2 - (multiplier * atr)
+    supertrend = [True] * len(df)
+    st_line = [np.nan] * len(df)
+    for i in range(1, len(df)):
+        if df['intc'].iloc[i] > upperband.iloc[i - 1]:
+            supertrend[i] = True
+        elif df['intc'].iloc[i] < lowerband.iloc[i - 1]:
+            supertrend[i] = False
+        else:
+            supertrend[i] = supertrend[i - 1]
+            if supertrend[i] and lowerband.iloc[i] < lowerband.iloc[i - 1]:
+                lowerband.iloc[i] = lowerband.iloc[i - 1]
+            if not supertrend[i] and upperband.iloc[i] > upperband.iloc[i - 1]:
+                upperband.iloc[i] = upperband.iloc[i - 1]
+        st_line[i] = lowerband.iloc[i] if supertrend[i] else upperband.iloc[i]
+    df['SuperTrend'] = st_line
+    df['ST_Direction'] = supertrend
+    return df
+
+class ShoonyaApiPy(NorenApi):
+    def __init__(self):
+        h = base64.b64decode("aHR0cHM6Ly9hcGkuc2hvb255YS5jb20vTm9yZW5XQ2xpZW50QVBJLw==").decode()
+        w = base64.b64decode("d3NzOi8vYXBpLnNob29ueWEuY29tL05vcmVuV1NBUEkv").decode()
+        NorenApi.__init__(self, host=h, websocket=w)
+
+st.set_page_config(page_title="Shoonya AI ਪ੍ਰੋ ਡੈਸ਼ਬੋਰਡ", layout="wide")
+st.title("📊 Finvasia (Shoonya) AI ਪ੍ਰੋ ਚਾਰਟ, OAuth ਅਤੇ ਅਲਰਟ")
+
+if 'api' not in st.session_state:
+    st.session_state.api = ShoonyaApiPy()
+    st.session_state.logged_in = False
+
+if 'chat_history' not in st.session_state:
+    st.session_state.chat_history = []
+
+st.sidebar.header("🔄 ਲਾਈਵ ਆਟੋ-ਰਿਫ੍ਰੈਸ਼")
+auto_refresh_on = st.sidebar.checkbox("ਆਟੋ-ਰਿਫ੍ਰੈਸ਼ ਚਾਲੂ ਕਰੋ", value=False)
+refresh_sec = st.sidebar.selectbox("ਅੱਪਡੇਟ ਸਮਾਂ:", [5, 10, 30, 60, 300], index=2, format_func=lambda x: f"ਹਰ {x} ਸਕਿੰਟ ਬਾਅਦ")
+if auto_refresh_on:
+    st_autorefresh(interval=refresh_sec * 1000, key="live_market_refresh")
+
+st.sidebar.header("🔌 ਮੋਡ ਚੁਣੋ")
+app_mode = st.sidebar.radio("ਚਾਰਟ ਮੋਡ:", [
+    "⚡ Free Live Market (ਬਿਨਾਂ ਬ੍ਰੋਕਰ ਸਰਵਰ ਦੇ)",
+    "🌐 Shoonya Live (OAuth API + F&O)",
+    "📂 Offline Saved Chart (ਬਿਨਾਂ ਇੰਟਰਨੈੱਟ)"
+])
+
+if "Shoonya Live" in app_mode:
+    if not st.session_state.logged_in:
+        user_id = get_secret("SHOONYA_USER_ID")
+        client_id = get_secret("SHOONYA_VENDOR_CODE")
+        api_secret = get_secret("SHOONYA_API_SECRET")
+        oauth_base = base64.b64decode("aHR0cHM6Ly9hcGkuc2hvb255YS5jb20vT0F1dGhsb2dpbi9hdXRob3JpemUvb2F1dGg/Y2xpZW50X2lkPQ==").decode()
+        oauth_login_url = f"{oauth_base}{client_id}"
+
+        st.sidebar.link_button("🔑 1. Shoonya OAuth ਲੌਗਇਨ ਖੋਲ੍ਹੋ", oauth_login_url)
+        auth_input = st.sidebar.text_input("📋 2. URL ਵਿੱਚੋਂ ਮਿਲਿਆ Auth Code ਪੇਸਟ ਕਰੋ:")
+
+        if st.sidebar.button("🚀 3. Shoonya ਨਾਲ ਜੁੜੋ"):
+            if not auth_input.strip():
+                st.sidebar.warning("⚠️ ਪਹਿਲਾਂ ਉੱਪਰਲੇ ਬਟਨ ਤੋਂ ਲੌਗਇਨ ਕਰਕੇ Auth Code ਪੇਸਟ ਕਰੋ।")
+            else:
+                try:
+                    import hashlib
+                    clean_code = auth_input.strip()
+                    if "code=" in clean_code:
+                        clean_code = clean_code.split("code=")[1].split("&")[0]
+
+                    checksum = hashlib.sha256(f"{client_id}{api_secret}{clean_code}".encode()).hexdigest()
+                    token_url = base64.b64decode("aHR0cHM6Ly9hcGkuc2hvb255YS5jb20vTm9yZW5XQ2xpZW50QVBJL0dlbmVyYXRlQWNjZXNzVG9rZW4=").decode()
+                    payload = f'jData={{"code":"{clean_code}","checksum":"{checksum}","uid":"{user_id}"}}'
+                    res = requests.post(token_url, data=payload, timeout=10).json()
+
+                    if res.get("stat") == "Ok" and res.get("access_token"):
+                        st.session_state.api = ShoonyaApiPy()
+                        st.session_state.api._NorenApi__susertoken = res["access_token"]
+                        st.session_state.api._NorenApi__username = user_id
+                        st.session_state.api._NorenApi__accountid = res.get("actid", user_id)
+                        st.session_state.logged_in = True
+                        st.sidebar.success("✅ Shoonya OAuth ਨਾਲ ਜੁੜ ਗਿਆ!")
+                        st.rerun()
+                    else:
+                        st.sidebar.error(f"❌ OAuth ਫੇਲ੍ਹ: {res}")
+                except Exception as e:
+                    st.sidebar.error(f"❌ OAuth ਐਰਰ: {e}")
+    else:
+        st.sidebar.success("🟢 Shoonya ਲਾਈਵ ਕਨੈਕਸ਼ਨ ਚਾਲੂ ਹੈ")
+
+if "Shoonya Live" in app_mode:
+    if not st.session_state.logged_in:
+        user_id = get_secret("SHOONYA_USER_ID")
+        client_id = get_secret("SHOONYA_VENDOR_CODE")
+        api_secret = get_secret("SHOONYA_API_SECRET")
+        oauth_base = base64.b64decode("aHR0cHM6Ly9hcGkuc2hvb255YS5jb20vT0F1dGhsb2dpbi9hdXRob3JpemUvb2F1dGg/Y2xpZW50X2lkPQ==").decode()
+        oauth_login_url = f"{oauth_base}{client_id}"
+
+        st.sidebar.link_button("🔑 1. Shoonya OAuth ਲੌਗਇਨ ਖੋਲ੍ਹੋ", oauth_login_url)
+        auth_input = st.sidebar.text_input("📋 2. URL ਵਿੱਚੋਂ ਮਿਲਿਆ Auth Code ਪੇਸਟ ਕਰੋ:")
+
+        if st.sidebar.button("🚀 3. Shoonya ਨਾਲ ਜੁੜੋ"):
+            if not auth_input.strip():
+                st.sidebar.warning("⚠️ ਪਹਿਲਾਂ ਉੱਪਰਲੇ ਬਟਨ ਤੋਂ ਲੌਗਇਨ ਕਰਕੇ Auth Code ਪੇਸਟ ਕਰੋ।")
+            else:
+                try:
+                    clean_code = auth_input.strip()
+                    if "code=" in clean_code:
+                        clean_code = clean_code.split("code=")[1].split("&")[0]
+
+                    st.session_state.api = ShoonyaApiPy()
+                    acc_tok, usrid, ref_tok, actid = st.session_state.api.getAccessToken(
+                        clean_code, api_secret, client_id, user_id
+                    )
+                    if acc_tok:
+                        st.session_state.api.injectOAuthHeader(acc_tok, user_id, actid)
+                        st.session_state.logged_in = True
+                        st.sidebar.success("✅ Shoonya OAuth ਨਾਲ ਜੁੜ ਗਿਆ!")
+                        st.rerun()
+                    else:
+                        st.sidebar.error("❌ Access Token ਨਹੀਂ ਬਣ ਸਕਿਆ, Auth Code ਦੁਬਾਰਾ ਚੈੱਕ ਕਰੋ।")
+                except Exception as e:
+                    st.sidebar.error(f"❌ OAuth ਐਰਰ: {e}")
+    else:
+        st.sidebar.success("🟢 Shoonya ਲਾਈਵ ਕਨੈਕਸ਼ਨ ਚਾਲੂ ਹੈ")
+
+st.sidebar.header("🔍 ਲਾਈਵ ਸਟਾਕ / F&O ਸਰਚ")
+live_search_query = st.sidebar.text_input(
+    "ਕੋਈ ਵੀ ਸ਼ੇਅਰ, NIFTY, FUT ਜਾਂ OPT ਲਿਖੋ:",
+    placeholder="ਜਿਵੇਂ: RELIANCE, NIFTY, TATAMOTORS..."
+)
+
+selected_stock = None
+selected_exchange = "NSE"
+selected_token = None
+
+if live_search_query.strip():
+    q_text = live_search_query.strip().upper()
+    search_matches = {}
+
+    if st.session_state.logged_in:
+        for exch in ["NSE", "NFO", "BSE"]:
+            res = st.session_state.api.searchscrip(exchange=exch, searchtext=q_text)
+            if res and res.get("values"):
+                for item in res["values"][:12]:
+                    label = f"{item['tsym']} ({exch})"
+                    search_matches[label] = {"sym": item['tsym'], "exch": exch, "token": item['token']}
+    else:
+        yf_search_url = base64.b64decode("aHR0cHM6Ly9xdWVyeTIuZmluYW5jZS55YWhvby5jb20vdjEvZmluYW5jZS9zZWFyY2g=").decode()
+        resp = requests.get(yf_search_url, params={"q": q_text, "quotesCount": 15}, headers={"User-Agent": "Mozilla/5.0"}, timeout=5)
+        if resp.status_code == 200:
+            for q_item in resp.json().get("quotes", []):
+                sym = q_item.get("symbol", "")
+                if sym.endswith(".NS") or sym.endswith(".BO") or sym.startswith("^"):
+                    search_matches[f"{sym.replace('.NS', '')} — {q_item.get('shortname', sym)}"] = {"sym": sym, "exch": "YF", "token": None}
+
+    if search_matches:
+        chosen_label = st.sidebar.selectbox("👇 ਹੇਠਾਂ ਮਿਲਦੇ-ਜੁਲਦੇ ਸਟਾਕ ਚੁਣੋ:", list(search_matches.keys()))
+        chosen_info = search_matches[chosen_label]
+        selected_stock = chosen_info["sym"]
+        selected_exchange = chosen_info["exch"]
+        selected_token = chosen_info["token"]
+
+        if st.sidebar.button("⭐ ਇਸ ਨੂੰ ਪੱਕੀ ਵਾਚਲਿਸਟ ਵਿੱਚ ਸੇਵ ਕਰੋ"):
+            clean_to_save = selected_stock.replace(".NS", "").replace("-EQ", "")
+            wl = load_watchlist()
+            if clean_to_save not in wl:
+                wl.append(clean_to_save)
+                save_watchlist(wl)
+                st.sidebar.success(f"✅ {clean_to_save} ਸੇਵ ਹੋ ਗਿਆ!")
+    else:
+        st.sidebar.warning("⚠️ ਕੋਈ ਮਿਲਦਾ-ਜੁਲਦਾ ਸਟਾਕ ਨਹੀਂ ਮਿਲਿਆ।")
+
+st.sidebar.header("⭐ ਮੇਰੀ ਪੱਕੀ ਵਾਚਲਿਸਟ")
+watchlist = load_watchlist()
+watchlist_pick = st.sidebar.selectbox("ਜਾਂ ਸੇਵ ਕੀਤੀ ਵਾਚਲਿਸਟ ਵਿੱਚੋਂ ਚੁਣੋ:", watchlist)
+
+if not selected_stock:
+    selected_stock = watchlist_pick
+
+st.sidebar.header("🔔 ਆਵਾਜ਼ ਵਾਲਾ ਪ੍ਰਾਈਸ ਅਲਰਟ")
+target_high = st.sidebar.number_input("ਉੱਪਰਲਾ ਟਾਰਗੇਟ (₹):", min_value=0.0, value=0.0, step=1.0)
+target_low = st.sidebar.number_input("ਹੇਠਲਾ ਸਟੌਪ-ਲੌਸ (₹):", min_value=0.0, value=0.0, step=1.0)
+
+st.sidebar.header("📈 ਤਕਨੀਕੀ ਇੰਡੀਕੇਟਰ")
+show_signals = st.sidebar.checkbox("🎯 AI Multi-Indicator BUY/SELL ਤੀਰ", value=True)
+show_st = st.sidebar.checkbox("SuperTrend (10, 3)", value=True)
+show_ema = st.sidebar.checkbox("EMA 20 ਅਤੇ EMA 50", value=True)
+show_bb = st.sidebar.checkbox("Bollinger Bands", value=False)
+show_rsi = st.sidebar.checkbox("RSI (14) ਮੀਟਰ", value=True)
+show_macd = st.sidebar.checkbox("MACD (12, 26, 9)", value=True)
+interval_min = st.sidebar.selectbox("ਕੈਂਡਲ ਸਮਾਂ (ਮਿੰਟ):", ["1", "5", "15", "60"], index=1)
+
+tab1, tab2 = st.tabs(["📈 ਸਟਾਕ ਚਾਰਟ + GoCharting + AI ਚੈਟ", "⛓️ NIFTY / BANKNIFTY / SENSEX ਆਪਸ਼ਨ ਚੇਨ"])
+
+with tab1:
+    df = pd.DataFrame()
+    clean_sym = selected_stock.replace('.NS', '').replace('-EQ', '').upper()
+    offline_file = os.path.join(BASE_DIR, f"offline_{clean_sym}_{interval_min}m.csv")
+
+    if "Free Live Market" in app_mode:
+        try:
+            yf_sym = selected_stock if (selected_stock.endswith(".NS") or selected_stock.endswith(".BO") or selected_stock.startswith("^")) else f"{clean_sym}.NS"
+            yf_int = f"{interval_min}m"
+            yf_df = yf.download(yf_sym, period="5d", interval=yf_int, progress=False)
+            if not yf_df.empty:
+                if isinstance(yf_df.columns, pd.MultiIndex):
+                    yf_df.columns = yf_df.columns.get_level_values(0)
+                yf_df = yf_df.reset_index()
+                time_col = 'Datetime' if 'Datetime' in yf_df.columns else 'Date'
+                df = pd.DataFrame({
+                    'time': yf_df[time_col].astype(str),
+                    'into': pd.to_numeric(yf_df['Open']),
+                    'inth': pd.to_numeric(yf_df['High']),
+                    'intl': pd.to_numeric(yf_df['Low']),
+                    'intc': pd.to_numeric(yf_df['Close']),
+                    'intv': pd.to_numeric(yf_df['Volume'])
+                })
+                df.to_csv(offline_file, index=False)
+        except Exception as e:
+            st.error(f"ਬੈਕਅੱਪ ਚਾਰਟ ਐਰਰ: {e}")
+
+    elif "Shoonya Live" in app_mode:
+        if st.session_state.logged_in:
+            if selected_token:
+                exch_to_use, token_to_use = selected_exchange, selected_token
+            else:
+                shoonya_sym = f"{clean_sym}-EQ"
+                search_res = st.session_state.api.searchscrip(exchange='NSE', searchtext=shoonya_sym)
+                exch_to_use = 'NSE'
+                token_to_use = search_res['values'][0]['token'] if (search_res and search_res.get('values')) else None
+
+            if token_to_use:
+                end_time = datetime.datetime.now()
+                start_time = end_time - datetime.timedelta(days=7)
+                ret_data = st.session_state.api.get_time_price_series(
+                    exchange=exch_to_use, token=token_to_use, starttime=start_time.timestamp(), endtime=end_time.timestamp(), interval=interval_min
+                )
+                if ret_data and isinstance(ret_data, list):
+                    df = pd.DataFrame(ret_data).iloc[::-1].reset_index(drop=True)
+                    for col in ['into', 'inth', 'intl', 'intc', 'intv']:
+                        df[col] = pd.to_numeric(df[col])
+                    df.to_csv(offline_file, index=False)
+        else:
+            st.info("👈 ਆਨਲਾਈਨ F&O ਚਾਰਟ ਲਈ ਖੱਬੇ ਪਾਸੇ **OAuth ਲੌਗਇਨ** ਕਰੋ, ਜਾਂ **'Free Live Market'** ਚੁਣੋ।")
+
+    elif "Offline" in app_mode:
+        if os.path.exists(offline_file):
+            df = pd.read_csv(offline_file)
+            st.success(f"📂 ਆਫ਼ਲਾਈਨ ਫਾਈਲ ਤੋਂ {clean_sym} ਦਾ ਚਾਰਟ ਲੋਡ ਕੀਤਾ ਗਿਆ ਹੈ।")
+        else:
+            st.warning(f"⚠️ ਅਜੇ ਤੱਕ {clean_sym} ਦਾ ਕੋਈ ਆਫ਼ਲਾਈਨ ਡੇਟਾ ਸੇਵ ਨਹੀਂ ਹੈ।")
+
+    chart_context = f"ਯੂਜ਼ਰ {clean_sym} ਸ਼ੇਅਰ ਦੇਖ ਰਿਹਾ ਹੈ।"
+
+    if not df.empty:
+        latest_price = float(df['intc'].iloc[-1])
+
+        if target_high > 0 and latest_price >= target_high:
+            st.error(f"🚨 **PRICE ALERT!** {clean_sym} ਦੀ ਕੀਮਤ (₹{latest_price}) ਟਾਰਗੇਟ (₹{target_high}) ਤੋਂ ਉੱਪਰ ਪਹੁੰਚ ਗਈ ਹੈ!")
+            play_alert_sound()
+        if target_low > 0 and latest_price <= target_low:
+            st.warning(f"⚠️ **STOP-LOSS ALERT!** {clean_sym} ਦੀ ਕੀਮਤ (₹{latest_price}) ਹੇਠਲੇ ਪੱਧਰ (₹{target_low}) ਤੋਂ ਹੇਠਾਂ ਆ ਗਈ ਹੈ!")
+            play_alert_sound()
+
+        df = calculate_supertrend(df)
+        df['EMA20'] = df['intc'].ewm(span=20, adjust=False).mean()
+        df['EMA50'] = df['intc'].ewm(span=50, adjust=False).mean()
+        df['SMA20'] = df['intc'].rolling(window=20).mean()
+        df['STD20'] = df['intc'].rolling(window=20).std()
+        df['BB_Upper'] = df['SMA20'] + (df['STD20'] * 2)
+        df['BB_Lower'] = df['SMA20'] - (df['STD20'] * 2)
+
+        delta = df['intc'].diff()
+        gain = (delta.where(delta > 0, 0)).rolling(window=14).mean()
+        loss = (-delta.where(delta < 0, 0)).rolling(window=14).mean()
+        rs = gain / loss
+        df['RSI'] = 100 - (100 / (1 + rs))
+
+        ema12 = df['intc'].ewm(span=12, adjust=False).mean()
+        ema26 = df['intc'].ewm(span=26, adjust=False).mean()
+        df['MACD'] = ema12 - ema26
+        df['MACD_Signal'] = df['MACD'].ewm(span=9, adjust=False).mean()
+        df['MACD_Hist'] = df['MACD'] - df['MACD_Signal']
+
+        bull_cond = (df['ST_Direction'] == True) & (df['EMA20'] > df['EMA50']) & (df['MACD'] > df['MACD_Signal']) & (df['RSI'] > 50) & (df['RSI'] < 75)
+        bear_cond = (df['ST_Direction'] == False) & (df['EMA20'] < df['EMA50']) & (df['MACD'] < df['MACD_Signal']) & (df['RSI'] < 50) & (df['RSI'] > 25)
         col_btn1, col_btn2 = st.columns(2)
         with col_btn1:
             if 'fig' in locals():
