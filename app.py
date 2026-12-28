@@ -3,6 +3,8 @@ import datetime
 import numpy as np
 import pandas as pd
 import streamlit as st
+import yfinance as yf
+
 import streamlit.components.v1 as components
 import pyotp
 import plotly.graph_objects as go
@@ -119,7 +121,15 @@ if auto_refresh_on:
     st_autorefresh(interval=refresh_sec * 1000, key="live_market_refresh")
 
 st.sidebar.header("🔌 ਮੋਡ ਚੁਣੋ")
-app_mode = st.sidebar.radio("ਚਾਰਟ ਮੋਡ:", ["🌐 Shoonya Live (ਆਨਲਾਈਨ)", "📂 Offline Saved Chart (ਬਿਨਾਂ ਇੰਟਰਨੈੱਟ)"])
+app_mode = st.sidebar.radio(
+    "ਚਾਰਟ ਮੋਡ:",
+    [
+        "⚡ Free Live Market (ਬਿਨਾਂ ਬ੍ਰੋਕਰ ਸਰਵਰ ਦੇ)",
+        "🌐 Shoonya Live (ਬ੍ਰੋਕਰ API + ਆਪਸ਼ਨ ਚੇਨ)",
+        "📂 Offline Saved Chart (ਬਿਨਾਂ ਇੰਟਰਨੈੱਟ)"
+    ]
+)
+
 
 if "Shoonya Live" in app_mode:
     if not st.session_state.logged_in:
@@ -188,8 +198,32 @@ with tab1:
     clean_sym = selected_stock.replace('.NS', '').replace('-EQ', '').upper()
     offline_file = os.path.join(BASE_DIR, f"offline_{clean_sym}_{interval_min}m.csv")
 
-    if "Shoonya Live" in app_mode:
-        if st.session_state.logged_in:
+        if "Free Live Market" in app_mode:
+        try:
+            yf_sym = f"{clean_sym}.NS"
+            yf_int = f"{interval_min}m"
+            yf_df = yf.download(yf_sym, period="5d", interval=yf_int, progress=False)
+            if not yf_df.empty:
+                if isinstance(yf_df.columns, pd.MultiIndex):
+                    yf_df.columns = yf_df.columns.get_level_values(0)
+                yf_df = yf_df.reset_index()
+                time_col = 'Datetime' if 'Datetime' in yf_df.columns else 'Date'
+                df = pd.DataFrame({
+                    'time': yf_df[time_col].astype(str),
+                    'into': pd.to_numeric(yf_df['Open']),
+                    'inth': pd.to_numeric(yf_df['High']),
+                    'intl': pd.to_numeric(yf_df['Low']),
+                    'intc': pd.to_numeric(yf_df['Close']),
+                    'intv': pd.to_numeric(yf_df['Volume'])
+                })
+                df.to_csv(offline_file, index=False)
+                st.success(f"⚡ {clean_sym} ਦਾ ਲਾਈਵ ਮਾਰਕੀਟ ਚਾਰਟ ਚੱਲ ਰਿਹਾ ਹੈ!")
+        except Exception as e:
+            st.error(f"ਬੈਕਅੱਪ ਚਾਰਟ ਐਰਰ: {e}")
+
+        if "Shoonya Live" in app_mode:
+
+         if st.session_state.logged_in:
             shoonya_sym = f"{clean_sym}-EQ"
             search_res = st.session_state.api.searchscrip(exchange='NSE', searchtext=shoonya_sym)
             if search_res and search_res.get('values'):
