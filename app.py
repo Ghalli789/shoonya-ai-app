@@ -311,21 +311,26 @@ with tab1:
 
         chart_provider = st.radio(
             "📺 ਚਾਰਟ ਪਲੇਟਫਾਰਮ ਚੁਣੋ:",
-            ["📊 GoCharting (ਬਿਨਾਂ ਇੰਡੀਕੇਟਰ ਲਿਮਿਟ)", "📈 TradingView ਲਾਈਵ ਚਾਰਟ", "🤖 ਪ੍ਰੋ AI 5-ਇੰਡੀਕੇਟਰ ਚਾਰਟ"],
+            ["📈 TradingView ਲਾਈਵ ਚਾਰਟ (ਐਪ ਦੇ ਅੰਦਰ)", "📊 GoCharting ਪੂਰੀ ਸਕ੍ਰੀਨ (Spot + Futures)", "🤖 ਪ੍ਰੋ AI 5-ਇੰਡੀਕੇਟਰ ਚਾਰਟ"],
             horizontal=True
         )
 
         gc_sym = clean_sym.replace("^NSEI", "NIFTY").replace("^NSEBANK", "BANKNIFTY").replace("^BSESN", "SENSEX")
-        gocharting_url = "".join(["https://", "gocharting.com", "/terminal?ticker=NSE:", gc_sym])
+        gocharting_spot_url = "".join(["https://", "gocharting.com", "/terminal?ticker=NSE:", gc_sym])
+        gocharting_fut_url = "".join(["https://", "gocharting.com", "/terminal?ticker=NFO:", gc_sym, "-I"])
 
-        if "GoCharting" in chart_provider:
-            st.link_button(f"🚀 {gc_sym} ਨੂੰ ਪੂਰੀ ਸਕ੍ਰੀਨ GoCharting 'ਤੇ ਖੋਲ੍ਹੋ (ਬਿਨਾਂ ਲਿਮਿਟ)", gocharting_url)
-            components.iframe(gocharting_url, height=620, scrolling=True)
-
-        elif "TradingView" in chart_provider:
+        if "TradingView" in chart_provider:
             tv_symbol = f"NSE:{clean_sym}" if not clean_sym.startswith("^") else ("NSE:NIFTY" if "NSEI" in clean_sym else ("NSE:BANKNIFTY" if "NSEBANK" in clean_sym else "BSE:SENSEX"))
-            tv_script = "".join(["https://", "https://tradingview.com", "/tv.js"])
-            tv_widget_html = f"""
+            tv_url = "".join(["https://", "https://tradingview.com", "/tv.js"])
+            tv_html = f'<div style="height:580px;"><div id="tv_box" style="height:580px;"></div><script src="{tv_url}"></script><script>new TradingView.widget({{"autosize":true,"symbol":"{tv_symbol}","interval":"{interval_min}","timezone":"Asia/Kolkata","theme":"dark","style":"1","locale":"en","allow_symbol_change":true,"container_id":"tv_box"}});</script></div>'
+            components.html(tv_html, height=590)
+
+        elif "GoCharting" in chart_provider:
+            c_gc1, c_gc2 = st.columns(2)
+            c_gc1.link_button(f"📊 {gc_sym} Spot ਚਾਰਟ (GoCharting 'ਤੇ ਖੋਲ੍ਹੋ)", gocharting_spot_url)
+            c_gc2.link_button(f"⚡ {gc_sym}-I Futures ਚਾਰਟ (GoCharting 'ਤੇ ਖੋਲ੍ਹੋ)", gocharting_fut_url)
+
+
         col_btn1, col_btn2 = st.columns(2)
         with col_btn1:
             chart_html = fig.to_html(include_plotlyjs='cdn')
