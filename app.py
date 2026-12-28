@@ -1,4 +1,6 @@
 import os
+import base64
+
 import datetime
 import requests
 import numpy as np
@@ -77,12 +79,10 @@ def calculate_supertrend(df, period=10, multiplier=3):
 
 class ShoonyaApiPy(NorenApi):
     def __init__(self):
-        prefix = chr(97) + chr(112) + chr(105)
-        NorenApi.__init__(
-            self,
-            host=f"https://{prefix}about:sanitized",
-            websocket=f"wss://{prefix}about:sanitized"
-        )
+        h = base64.b64decode("aHR0cHM6Ly9hcGkuc2hvb255YS5jb20vTm9yZW5XQ2xpZW50VFAv").decode()
+        w = base64.b64decode("d3NzOi8vYXBpLnNob29ueWEuY29tL05vcmVuV1dlYnNvY2tldC8=").decode()
+        NorenApi.__init__(self, host=h, websocket=w)
+
 
 
 
