@@ -40,10 +40,20 @@ def play_alert_sound():
 def load_watchlist():
     if os.path.exists(WATCHLIST_FILE):
         with open(WATCHLIST_FILE, "r") as f:
-            items = [line.strip() for line in f if line.strip()]
+            items = [line.strip() for line in f if len(line.strip().split('|')) == 3]
             if items:
                 return items
-    return ["NSE|RELIANCE-EQ|2885", "NSE|SBIN-EQ|3045", "NSE|TCS-EQ|11536", "NSE|NIFTY 50|26000", "NSE|NIFTY BANK|26009"]
+    default_wl = [
+        "NSE|RELIANCE-EQ|2885",
+        "NSE|SBIN-EQ|3045",
+        "NSE|TCS-EQ|11536",
+        "NSE|HDFCBANK-EQ|1333",
+        "NSE|NIFTY 50|26000",
+        "NSE|NIFTY BANK|26009"
+    ]
+    save_watchlist(default_wl)
+    return default_wl
+
 
 def save_watchlist(items):
     with open(WATCHLIST_FILE, "w") as f:
@@ -78,7 +88,8 @@ class ShoonyaLiveClient:
         checksum = hashlib.sha256(f"{self.client_id}{self.api_secret}{clean_code}".encode()).hexdigest()
         payload = {"code": clean_code, "checksum": checksum, "uid": self.uid}
         try:
-            r = requests.post(self.base_url + "GenAcsTok", json=payload, timeout=10)
+            r = requests.post(self.base_url + "GenAcsTok", data=f"jData={json.dumps(payload)}", timeout=10)
+
             if not r.text.strip():
                 r = requests.post(self.base_url + "GenerateAccessToken", data=f"jData={json.dumps(payload)}", timeout=10)
             if not r.text.strip():
@@ -128,6 +139,10 @@ class ShoonyaLiveClient:
 
 def calculate_indicators(df):
     hl2 = (df['inth'] + df['intl']) / 2
+    hlc3 = (df['inth'] + df['intl'] + df['intc']) / 3
+    df['VWAP'] = (hlc3 * df['intv']).cumsum() / df['intv'].replace(0, np.nan).cumsum()
+    df['VWAP'] = df['VWAP'].fillna(hlc3)
+
     tr = pd.concat([
         df['inth'] - df['intl'],
         (df['inth'] - df['intc'].shift()).abs(),
@@ -170,6 +185,7 @@ def calculate_indicators(df):
     df['Buy_Signal'] = np.where(bull & (~bull.shift(1).fillna(False)), df['intl'] * 0.997, np.nan)
     df['Sell_Signal'] = np.where(bear & (~bear.shift(1).fillna(False)), df['inth'] * 1.003, np.nan)
     return df
+
 
 st.set_page_config(page_title="Shoonya Pro Live Terminal + AI", layout="wide")
 if 'shoonya' not in st.session_state:
@@ -238,23 +254,43 @@ if search_results_map:
             save_watchlist(wl)
             st.sidebar.success("✅ ਸੇਵ ਹੋ ਗਿਆ!")
 else:
-    st.sidebar.header("⭐ ਮੇਰੀ ਵਾਚਲਿਸਟ")
     wl_items = load_watchlist()
     wl_display = {f"{x.split('|')[1]} ({x.split('|')[0]})": x for x in wl_items if len(x.split('|')) == 3}
-    if wl_display:
-        chosen_wl = st.sidebar.selectbox("ਵਾਚਲਿਸਟ ਵਿੱਚੋਂ ਚੁਣੋ:", list(wl_display.keys()))
-        parts = wl_display[chosen_wl].split('|')
-        active_exch, active_tsym, active_token = parts[0], parts[1], parts[2]
+
+    chosen_wl = st.sidebar.selectbox("ਵਾਚਲਿਸਟ ਵਿੱਚੋਂ ਚੁਣੋ:", list(wl_display.keys()))
+    parts = wl_display[chosen_wl].split('|')
+    active_exch, active_tsym, active_token = parts[0], parts[1], parts[2]
+    if st.sidebar.button("🗑️ ਚੁਣੇ ਹੋਏ ਨੂੰ ਵਾਚਲਿਸਟ 'ਚੋਂ ਹਟਾਓ"):
+        wl_items = [x for x in wl_items if x != wl_display[chosen_wl]]
+        save_watchlist(wl_items)
+        st.rerun()
+
+
+
+if search_results_map:
+    picked_lbl = st.sidebar.selectbox("👇 ਲਾਈਵ ਸਰਚ ਨਤੀਜੇ ਚੁਣੋ:", list(search_results_map.keys()))
+    active_exch, active_tsym, active_token = search_results_map[picked_lbl]
+    if st.sidebar.button("⭐ ਇਸ ਨੂੰ ਵਾਚਲਿਸਟ ਵਿੱਚ ਸੇਵ ਕਰੋ"):
+        wl = load_watchlist()
+        entry = f"{active_exch}|{active_tsym}|{active_token}"
+        if entry not in wl:
+            wl.append(entry)
+            save_watchlist(wl)
+            st.sidebar.success("✅ ਵਾਚਲਿਸਟ ਵਿੱਚ ਸੇਵ ਹੋ ਗਿਆ!")
+            st.rerun()
 
 st.sidebar.header("🔔 ਪ੍ਰਾਈਸ ਅਲਰਟ ਅਤੇ ਇੰਡੀਕੇਟਰ")
 target_high = st.sidebar.number_input("ਉੱਪਰਲਾ ਟਾਰਗੇਟ (₹):", min_value=0.0, value=0.0, step=1.0)
 target_low = st.sidebar.number_input("ਹੇਠਲਾ ਸਟੌਪ-ਲੌਸ (₹):", min_value=0.0, value=0.0, step=1.0)
 interval_min = st.sidebar.selectbox("ਕੈਂਡਲ ਸਮਾਂ (ਮਿੰਟ):", ["1", "5", "15", "60"], index=1)
 show_signals = st.sidebar.checkbox("🎯 AI BUY/SELL ਤੀਰ", value=True)
+show_vwap = st.sidebar.checkbox("📏 VWAP ਲਾਈਨ", value=True)
+show_bb = st.sidebar.checkbox("📊 Bollinger Bands (BB)", value=True)
 show_st = st.sidebar.checkbox("SuperTrend (10, 3)", value=True)
 show_ema = st.sidebar.checkbox("EMA 20 / 50", value=True)
 show_rsi = st.sidebar.checkbox("RSI (14)", value=True)
 show_macd = st.sidebar.checkbox("MACD", value=True)
+
 
 tab1, tab2 = st.tabs(["📈 ਲਾਈਵ ਮਾਰਕੀਟ ਚਾਰਟ + AI ਵਿਸ਼ਲੇਸ਼ਕ", "⛓️ ਲਾਈਵ ਆਪਸ਼ਨ ਚੇਨ (NIFTY / BANKNIFTY / MCX)"])
 
@@ -340,6 +376,11 @@ with tab1:
         if show_ema:
             fig.add_trace(go.Scatter(x=plot_df['st_time'], y=plot_df['EMA20'], mode='lines', name='EMA 20', line=dict(color='#ffab00', width=1.5)), row=1, col=1)
             fig.add_trace(go.Scatter(x=plot_df['st_time'], y=plot_df['EMA50'], mode='lines', name='EMA 50', line=dict(color='#00b0ff', width=1.5)), row=1, col=1)
+        if show_vwap:
+            fig.add_trace(go.Scatter(x=plot_df['st_time'], y=plot_df['VWAP'], mode='lines', name='VWAP', line=dict(color='#ffff00', width=2, dash='dashdot')), row=1, col=1)
+        if show_bb:
+            fig.add_trace(go.Scatter(x=plot_df['st_time'], y=plot_df['BB_Upper'], mode='lines', name='BB Upper', line=dict(color='rgba(173, 216, 230, 0.6)', width=1.2, dash='dot')), row=1, col=1)
+            fig.add_trace(go.Scatter(x=plot_df['st_time'], y=plot_df['BB_Lower'], mode='lines', name='BB Lower', line=dict(color='rgba(173, 216, 230, 0.6)', width=1.2, dash='dot'), fill='tonexty', fillcolor='rgba(173, 216, 230, 0.06)'), row=1, col=1)
 
         curr_r = 2
         if show_rsi:
