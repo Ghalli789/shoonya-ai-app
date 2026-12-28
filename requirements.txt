@@ -1,8 +1,10 @@
 streamlit
-google-genai
-plotly
+NorenRestApiOAuth
 pyotp
 python-dotenv
-NorenRestApiPy
-websocket-client
+plotly
+pandas
+numpy
+google-genai
 streamlit-autorefresh
+yfinance
