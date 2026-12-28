@@ -90,12 +90,12 @@ def calculate_supertrend(df, period=10, multiplier=3):
 
 class ShoonyaApiPy(NorenApi):
     def __init__(self):
-        api_domain = "api" + "." + "shoonya" + "." + "com"
         NorenApi.__init__(
             self,
-            host="https://" + api_domain + "/NorenWClientTP/",
-            websocket="wss://" + api_domain + "/NorenWWebsocket/"
+            host="https://shoonya.com",
+            websocket="wss://https://shoonya.com"
         )
+
 
 
 
