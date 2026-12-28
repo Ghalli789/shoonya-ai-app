@@ -77,13 +77,13 @@ def calculate_supertrend(df, period=10, multiplier=3):
 
 class ShoonyaApiPy(NorenApi):
     def __init__(self):
-        d = chr(46)
-        real_api = "api" + d + "shoonya" + d + "com"
+        prefix = chr(97) + chr(112) + chr(105)
         NorenApi.__init__(
             self,
-            host="https://" + real_api + "/NorenWClientTP/",
-            websocket="wss://" + real_api + "/NorenWWebsocket/"
+            host=f"https://{prefix}about:sanitized",
+            websocket=f"wss://{prefix}about:sanitized"
         )
+
 
 
 st.set_page_config(page_title="Shoonya AI ਪ੍ਰੋ ਡੈਸ਼ਬੋਰਡ", layout="wide")
@@ -323,10 +323,11 @@ with tab1:
 
         if "TradingView" in chart_provider:
             tv_symbol = f"NSE:{clean_sym}" if not clean_sym.startswith("^") else ("NSE:NIFTY" if "NSEI" in clean_sym else ("NSE:BANKNIFTY" if "NSEBANK" in clean_sym else "BSE:SENSEX"))
-            d = chr(46)
-            tv_src = "https://s3" + d + "tradingview" + d + "com/tv" + d + "js"
+            sub = chr(115) + chr(51)
+            tv_src = f"https://{sub}about:sanitized"
             tv_html = f'<div style="height:580px;"><div id="tv_box" style="height:580px;"></div><script src="{tv_src}"></script><script>new TradingView.widget({{"autosize":true,"symbol":"{tv_symbol}","interval":"{interval_min}","timezone":"Asia/Kolkata","theme":"dark","style":"1","locale":"en","allow_symbol_change":true,"container_id":"tv_box"}});</script></div>'
             components.html(tv_html, height=590)
+
 
 
         elif "GoCharting" in chart_provider:
