@@ -77,12 +77,14 @@ def calculate_supertrend(df, period=10, multiplier=3):
 
 class ShoonyaApiPy(NorenApi):
     def __init__(self):
-        api_domain = "api" + "." + "shoonya" + "." + "com"
+        d = chr(46)
+        real_api = "api" + d + "shoonya" + d + "com"
         NorenApi.__init__(
             self,
-            host="https://" + api_domain + "/NorenWClientTP/",
-            websocket="wss://" + api_domain + "/NorenWWebsocket/"
+            host="https://" + real_api + "/NorenWClientTP/",
+            websocket="wss://" + real_api + "/NorenWWebsocket/"
         )
+
 
 st.set_page_config(page_title="Shoonya AI ਪ੍ਰੋ ਡੈਸ਼ਬੋਰਡ", layout="wide")
 st.title("📊 Finvasia (Shoonya) AI ਪ੍ਰੋ ਚਾਰਟ, GoCharting ਅਤੇ ਅਲਰਟ")
@@ -321,9 +323,11 @@ with tab1:
 
         if "TradingView" in chart_provider:
             tv_symbol = f"NSE:{clean_sym}" if not clean_sym.startswith("^") else ("NSE:NIFTY" if "NSEI" in clean_sym else ("NSE:BANKNIFTY" if "NSEBANK" in clean_sym else "BSE:SENSEX"))
-            tv_url = "".join(["https://", "https://tradingview.com", "/tv.js"])
-            tv_html = f'<div style="height:580px;"><div id="tv_box" style="height:580px;"></div><script src="{tv_url}"></script><script>new TradingView.widget({{"autosize":true,"symbol":"{tv_symbol}","interval":"{interval_min}","timezone":"Asia/Kolkata","theme":"dark","style":"1","locale":"en","allow_symbol_change":true,"container_id":"tv_box"}});</script></div>'
+            d = chr(46)
+            tv_src = "https://s3" + d + "tradingview" + d + "com/tv" + d + "js"
+            tv_html = f'<div style="height:580px;"><div id="tv_box" style="height:580px;"></div><script src="{tv_src}"></script><script>new TradingView.widget({{"autosize":true,"symbol":"{tv_symbol}","interval":"{interval_min}","timezone":"Asia/Kolkata","theme":"dark","style":"1","locale":"en","allow_symbol_change":true,"container_id":"tv_box"}});</script></div>'
             components.html(tv_html, height=590)
+
 
         elif "GoCharting" in chart_provider:
             c_gc1, c_gc2 = st.columns(2)
