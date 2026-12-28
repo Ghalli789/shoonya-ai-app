@@ -319,8 +319,17 @@ with tab1:
             fig.add_trace(go.Scatter(x=df['time'], y=df['SuperTrend'].where(df['ST_Direction'] == False), mode='lines', name='SuperTrend (Bearish)', line=dict(color='red', width=2.5)), row=1, col=1)
 
         if show_signals:
-            fig.add_trace(go.Scatter(x=df['time'], y=df['Buy_Signal'], mode='markers+text', name='AI BUY ਸਿਗਨਲ', text=['BUY']*len(df), textposition='bottom center', marker=dict(symbol='triangle-up', size=15, color='lime', line=dict(width=1.5, color='black'))), row=1, col=1)
-            fig.add_trace(go.Scatter(x=df['time'], y=df['Sell_Signal'], mode='markers+text', name='AI SELL ਸਿਗਨਲ', text=['SELL']*len(df), textposition='top center', marker=dict(symbol='triangle-down', size=15, color='red', line=dict(width=1.5, color='black'))), row=1, col=1)
+            fig.add_trace(go.Scatter(
+                x=df['time'], y=df['Buy_Signal'], mode='markers+text',
+                name='AI BUY ਸਿਗਨਲ', text=['BUY']*len(df), textposition='bottom center',
+                marker=dict(symbol='triangle-up', size=15, color='lime', line=dict(width=1.5, color='black'))
+            ), row=1, col=1)
+            fig.add_trace(go.Scatter(
+                x=df['time'], y=df['Sell_Signal'], mode='markers+text',
+                name='AI SELL ਸਿਗਨਲ', text=['SELL']*len(df), textposition='top center',
+                marker=dict(symbol='triangle-down', size=15, color='red', line=dict(width=1.5, color='black'))
+            ), row=1, col=1)
+
 
         if show_ema:
             fig.add_trace(go.Scatter(x=df['time'], y=df['EMA20'], mode='lines', name='EMA 20', line=dict(color='orange', width=1.5)), row=1, col=1)
