@@ -1,6 +1,5 @@
 streamlit
-NorenRestApiOAuth
-pyotp
+requests
 python-dotenv
 plotly
 pandas
