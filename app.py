@@ -222,9 +222,7 @@ with tab1:
             st.error(f"ਬੈਕਅੱਪ ਚਾਰਟ ਐਰਰ: {e}")
 
     elif "Shoonya Live" in app_mode:
-
-
-         if st.session_state.logged_in:
+        if st.session_state.logged_in:
             shoonya_sym = f"{clean_sym}-EQ"
             search_res = st.session_state.api.searchscrip(exchange='NSE', searchtext=shoonya_sym)
             if search_res and search_res.get('values'):
@@ -240,7 +238,7 @@ with tab1:
                         df[col] = pd.to_numeric(df[col])
                     df.to_csv(offline_file, index=False)
         else:
-            st.info("👈 ਆਨਲਾਈਨ ਚਾਰਟ ਲਈ **'Shoonya ਨਾਲ ਸਿੱਧਾ ਜੁੜੋ'** ਦਬਾਓ, ਜਾਂ **'Offline Saved Chart'** ਚੁਣੋ।")
+            st.info("👈 ਆਨਲਾਈਨ ਚਾਰਟ ਲਈ **'Shoonya ਨਾਲ ਸਿੱਧਾ ਜੁੜੋ'** ਦਬਾਓ, ਜਾਂ **'Free Live Market'** ਚੁਣੋ।")
 
     elif "Offline" in app_mode:
         if os.path.exists(offline_file):
@@ -250,6 +248,7 @@ with tab1:
             st.warning(f"⚠️ ਅਜੇ ਤੱਕ {clean_sym} ਦਾ ਕੋਈ ਆਫ਼ਲਾਈਨ ਡੇਟਾ ਸੇਵ ਨਹੀਂ ਹੈ।")
 
     chart_context = f"ਯੂਜ਼ਰ {clean_sym} ਸ਼ੇਅਰ ਦੇਖ ਰਿਹਾ ਹੈ।"
+
 
     if not df.empty:
         latest_price = float(df['intc'].iloc[-1])
