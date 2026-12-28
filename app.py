@@ -51,7 +51,7 @@ def save_watchlist(stocks):
 def calculate_supertrend(df, period=10, multiplier=3):
     hl2 = (df['inth'] + df['intl']) / 2
     tr1 = df['inth'] - df['intl']
-    tr2 = df['inth'] - df['intc'].shift()).abs()
+    tr2 = (df['inth'] - df['intc'].shift()).abs()
     tr3 = (df['intl'] - df['intc'].shift()).abs()
     tr = pd.concat([tr1, tr2, tr3], axis=1).max(axis=1)
     atr = tr.ewm(alpha=1/period, adjust=False).mean()
