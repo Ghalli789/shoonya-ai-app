@@ -105,46 +105,7 @@ app_mode = st.sidebar.radio("ਚਾਰਟ ਮੋਡ:", [
     "📂 Offline Saved Chart (ਬਿਨਾਂ ਇੰਟਰਨੈੱਟ)"
 ])
 
-if "Shoonya Live" in app_mode:
-    if not st.session_state.logged_in:
-        user_id = get_secret("SHOONYA_USER_ID")
-        client_id = get_secret("SHOONYA_VENDOR_CODE")
-        api_secret = get_secret("SHOONYA_API_SECRET")
-        oauth_base = base64.b64decode("aHR0cHM6Ly9hcGkuc2hvb255YS5jb20vT0F1dGhsb2dpbi9hdXRob3JpemUvb2F1dGg/Y2xpZW50X2lkPQ==").decode()
-        oauth_login_url = f"{oauth_base}{client_id}"
 
-        st.sidebar.link_button("🔑 1. Shoonya OAuth ਲੌਗਇਨ ਖੋਲ੍ਹੋ", oauth_login_url)
-        auth_input = st.sidebar.text_input("📋 2. URL ਵਿੱਚੋਂ ਮਿਲਿਆ Auth Code ਪੇਸਟ ਕਰੋ:")
-
-        if st.sidebar.button("🚀 3. Shoonya ਨਾਲ ਜੁੜੋ"):
-            if not auth_input.strip():
-                st.sidebar.warning("⚠️ ਪਹਿਲਾਂ ਉੱਪਰਲੇ ਬਟਨ ਤੋਂ ਲੌਗਇਨ ਕਰਕੇ Auth Code ਪੇਸਟ ਕਰੋ।")
-            else:
-                try:
-                    import hashlib
-                    clean_code = auth_input.strip()
-                    if "code=" in clean_code:
-                        clean_code = clean_code.split("code=")[1].split("&")[0]
-
-                    checksum = hashlib.sha256(f"{client_id}{api_secret}{clean_code}".encode()).hexdigest()
-                    token_url = base64.b64decode("aHR0cHM6Ly9hcGkuc2hvb255YS5jb20vTm9yZW5XQ2xpZW50QVBJL0dlbmVyYXRlQWNjZXNzVG9rZW4=").decode()
-                    payload = f'jData={{"code":"{clean_code}","checksum":"{checksum}","uid":"{user_id}"}}'
-                    res = requests.post(token_url, data=payload, timeout=10).json()
-
-                    if res.get("stat") == "Ok" and res.get("access_token"):
-                        st.session_state.api = ShoonyaApiPy()
-                        st.session_state.api._NorenApi__susertoken = res["access_token"]
-                        st.session_state.api._NorenApi__username = user_id
-                        st.session_state.api._NorenApi__accountid = res.get("actid", user_id)
-                        st.session_state.logged_in = True
-                        st.sidebar.success("✅ Shoonya OAuth ਨਾਲ ਜੁੜ ਗਿਆ!")
-                        st.rerun()
-                    else:
-                        st.sidebar.error(f"❌ OAuth ਫੇਲ੍ਹ: {res}")
-                except Exception as e:
-                    st.sidebar.error(f"❌ OAuth ਐਰਰ: {e}")
-    else:
-        st.sidebar.success("🟢 Shoonya ਲਾਈਵ ਕਨੈਕਸ਼ਨ ਚਾਲੂ ਹੈ")
 
 if "Shoonya Live" in app_mode:
     if not st.session_state.logged_in:
