@@ -153,9 +153,8 @@ if live_search_query.strip():
                 for item in res["values"][:12]:
                     label = f"{item['tsym']} ({exch})"
                     search_matches[label] = {"sym": item['tsym'], "exch": exch, "token": item['token']}
-    else:
-               yf_search_url = "".join(["https://", "https://yahoo.com", "/v1/finance/search"])
-
+        else:
+        yf_search_url = "".join(["https://", "query2.finance.", "yahoo.com", "/v1/finance/search"])
         headers = {"User-Agent": "Mozilla/5.0"}
         try:
             r = requests.get(yf_search_url, params={"q": q_text, "quotesCount": 15}, headers=headers, timeout=5).json()
@@ -167,6 +166,7 @@ if live_search_query.strip():
                     search_matches[clean_label] = {"sym": sym, "exch": "YF", "token": None}
         except Exception:
             pass
+
 
     if search_matches:
         chosen_label = st.sidebar.selectbox("👇 ਹੇਠਾਂ ਮਿਲਦੇ-ਜੁਲਦੇ ਸਟਾਕ ਚੁਣੋ:", list(search_matches.keys()))
