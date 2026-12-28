@@ -132,9 +132,14 @@ if "Shoonya Live" in app_mode:
                 api_secret = get_secret("SHOONYA_API_SECRET")
 
                 otp = pyotp.TOTP(totp_secret).now()
+                st.session_state.api = ShoonyaApiPy()
                 ret = st.session_state.api.login(
-                    userid=user_id, password=password, twoFA=otp,
-                    vendor_code=vendor_code, api_secret=api_secret, imei='abc1234'
+                    userid=user_id,
+                    password=password,
+                    twoFA=otp,
+                    vendor_code=vendor_code,
+                    api_secret=api_secret,
+                    imei='abc1234'
                 )
                 if ret and ret.get('stat') == 'Ok':
                     st.session_state.logged_in = True
@@ -144,8 +149,12 @@ if "Shoonya Live" in app_mode:
                     st.sidebar.error(f"❌ ਲੌਗਇਨ ਫੇਲ੍ਹ: {ret}")
             except Exception as e:
                 st.sidebar.error(f"❌ ਸਰਵਰ ਐਰਰ: {e}")
-    else:
-        st.sidebar.success("🟢 Shoonya ਲਾਈਵ ਕਨੈਕਸ਼ਨ ਚਾਲੂ ਹੈ")
+                # ਸਰਵਰ ਦਾ ਸਿੱਧਾ ਰਿਸਪਾਂਸ ਚੈੱਕ ਕਰਨਾ
+                import requests
+                test_url = "https://" + "api" + "." + "shoonya" + "." + "com" + "/NorenWClientTP/QuickAuth"
+                r = requests.post(test_url, data='jData={"uid":"' + user_id + '"}')
+                st.sidebar.warning(f"ਸਰਵਰ ਸਟੇਟਸ ਕੋਡ: {r.status_code} | ਜਵਾਬ: {r.text[:150]}")
+
 
 st.sidebar.header("⭐ ਮੇਰੀ ਪੱਕੀ ਵਾਚਲਿਸਟ")
 watchlist = load_watchlist()
