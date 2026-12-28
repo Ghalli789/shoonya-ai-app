@@ -198,7 +198,7 @@ with tab1:
     clean_sym = selected_stock.replace('.NS', '').replace('-EQ', '').upper()
     offline_file = os.path.join(BASE_DIR, f"offline_{clean_sym}_{interval_min}m.csv")
 
-        if "Free Live Market" in app_mode:
+    if "Free Live Market" in app_mode:
         try:
             yf_sym = f"{clean_sym}.NS"
             yf_int = f"{interval_min}m"
@@ -221,7 +221,8 @@ with tab1:
         except Exception as e:
             st.error(f"ਬੈਕਅੱਪ ਚਾਰਟ ਐਰਰ: {e}")
 
-        if "Shoonya Live" in app_mode:
+    elif "Shoonya Live" in app_mode:
+
 
          if st.session_state.logged_in:
             shoonya_sym = f"{clean_sym}-EQ"
