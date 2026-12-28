@@ -153,17 +153,14 @@ if live_search_query.strip():
                 for item in res["values"][:12]:
                     label = f"{item['tsym']} ({exch})"
                     search_matches[label] = {"sym": item['tsym'], "exch": exch, "token": item['token']}
-            else:
-            yf_search_url = "".join(["https://", "query2.finance.", "yahoo.com", "/v1/finance/search"])
-            headers = {"User-Agent": "Mozilla/5.0"}
-            resp = requests.get(yf_search_url, params={"q": q_text, "quotesCount": 15}, headers=headers, timeout=5)
-            if resp.status_code == 200:
-                for q_item in resp.json().get("quotes", []):
-                    sym = q_item.get("symbol", "")
-                    name = q_item.get("shortname", sym)
-                    if sym.endswith(".NS") or sym.endswith(".BO") or sym.startswith("^"):
-                        clean_label = f"{sym.replace('.NS', '')} — {name}"
-                        search_matches[clean_label] = {"sym": sym, "exch": "YF", "token": None}
+    else:
+        yf_search_url = "".join(["https://", "query2.finance.", "yahoo.com", "/v1/finance/search"])
+        resp = requests.get(yf_search_url, params={"q": q_text, "quotesCount": 15}, headers={"User-Agent": "Mozilla/5.0"}, timeout=5)
+        for q_item in resp.json().get("quotes", []):
+            sym = q_item.get("symbol", "")
+            if sym.endswith(".NS") or sym.endswith(".BO") or sym.startswith("^"):
+                search_matches[f"{sym.replace('.NS', '')} — {q_item.get('shortname', sym)}"] = {"sym": sym, "exch": "YF", "token": None}
+
 
 
 
@@ -306,7 +303,7 @@ with tab1:
         total_rows = 1 + (1 if show_rsi else 0) + (1 if show_macd else 0)
         row_heights = [0.55, 0.22, 0.23] if total_rows == 3 else ([0.7, 0.3] if total_rows == 2 else [1.0])
 
-                fig = make_subplots(rows=total_rows, cols=1, shared_xaxes=True, vertical_spacing=0.04, row_heights=row_heights)
+        fig = make_subplots(rows=total_rows, cols=1, shared_xaxes=True, vertical_spacing=0.04, row_heights=row_heights)
         fig.add_trace(go.Candlestick(x=df['time'], open=df['into'], high=df['inth'], low=df['intl'], close=df['intc'], name="ਕੀਮਤ"), row=1, col=1)
 
         if target_high > 0:
