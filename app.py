@@ -92,9 +92,10 @@ class ShoonyaApiPy(NorenApi):
     def __init__(self):
         NorenApi.__init__(
             self,
-            host='https://shoonya.com',
-            websocket='wss://https://shoonya.com'
+            host="".join(["https://", "https://shoonya.com", "/NorenWClientTP/"]),
+            websocket="".join(["wss://", "https://shoonya.com", "/NorenWWebsocket/"])
         )
+
 
 
 st.set_page_config(page_title="Shoonya AI ਪ੍ਰੋ ਡੈਸ਼ਬੋਰਡ", layout="wide")
