@@ -356,8 +356,8 @@ with tab1:
 
         fig.update_layout(title=f"ਚਾਰਟ: {clean_sym} ({interval_min}-ਮਿੰਟ)", xaxis_rangeslider_visible=False, height=650)
         st.plotly_chart(fig, use_container_width=True)
-        mode='markers+text', name='AI BUY ਸਿਗਨਲ', text=['BUY']*len(df), textposition='bottom center', marker=dict(symbol='triangle-up', size=15, color='lime', line=dict(width=1.5, color='black'))), row=1, col=1)
-        col_btn1, col_btn2 = st.columns(2)
+       
+       
         with col_btn1:
             chart_html = fig.to_html(include_plotlyjs='cdn')
             st.download_button(
