@@ -1,11 +1,11 @@
 import os
 import datetime
+import requests
 import numpy as np
 import pandas as pd
 import streamlit as st
-import yfinance as yf
-
 import streamlit.components.v1 as components
+import yfinance as yf
 import pyotp
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
@@ -30,17 +30,7 @@ def get_secret(key_name):
     return os.getenv(key_name, "").strip()
 
 def play_alert_sound():
-    sound_html = """
-    <script>
-    var ctx = new (window.AudioContext || window.webkitAudioContext)();
-    var osc = ctx.createOscillator();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(880, ctx.currentTime);
-    osc.connect(ctx.destination);
-    osc.start();
-    setTimeout(function() { osc.stop(); }, 600);
-    </script>
-    """
+    sound_html = "<script>var ctx = new (window.AudioContext || window.webkitAudioContext)();var osc = ctx.createOscillator();osc.type = 'sine';osc.frequency.setValueAtTime(880, ctx.currentTime);osc.connect(ctx.destination);osc.start();setTimeout(function() { osc.stop(); }, 600);</script>"
     components.html(sound_html, height=0)
 
 WATCHLIST_FILE = os.path.join(BASE_DIR, "watchlist.txt")
@@ -65,13 +55,10 @@ def calculate_supertrend(df, period=10, multiplier=3):
     tr3 = (df['intl'] - df['intc'].shift()).abs()
     tr = pd.concat([tr1, tr2, tr3], axis=1).max(axis=1)
     atr = tr.ewm(alpha=1/period, adjust=False).mean()
-
     upperband = hl2 + (multiplier * atr)
     lowerband = hl2 - (multiplier * atr)
-
     supertrend = [True] * len(df)
     st_line = [np.nan] * len(df)
-
     for i in range(1, len(df)):
         if df['intc'].iloc[i] > upperband.iloc[i - 1]:
             supertrend[i] = True
@@ -83,28 +70,22 @@ def calculate_supertrend(df, period=10, multiplier=3):
                 lowerband.iloc[i] = lowerband.iloc[i - 1]
             if not supertrend[i] and upperband.iloc[i] > upperband.iloc[i - 1]:
                 upperband.iloc[i] = upperband.iloc[i - 1]
-
         st_line[i] = lowerband.iloc[i] if supertrend[i] else upperband.iloc[i]
-
     df['SuperTrend'] = st_line
     df['ST_Direction'] = supertrend
     return df
 
 class ShoonyaApiPy(NorenApi):
     def __init__(self):
+        api_domain = "api" + "." + "shoonya" + "." + "com"
         NorenApi.__init__(
             self,
-            host="https://shoonya.com",
-            websocket="wss://https://shoonya.com"
+            host="https://" + api_domain + "/NorenWClientTP/",
+            websocket="wss://" + api_domain + "/NorenWWebsocket/"
         )
 
-
-
-
-
-
 st.set_page_config(page_title="Shoonya AI ਪ੍ਰੋ ਡੈਸ਼ਬੋਰਡ", layout="wide")
-st.title("📊 Finvasia (Shoonya) AI ਪ੍ਰੋ ਚਾਰਟ, ਆਪਸ਼ਨ ਚੇਨ ਅਤੇ ਅਲਰਟ")
+st.title("📊 Finvasia (Shoonya) AI ਪ੍ਰੋ ਚਾਰਟ, ਸਰਚ ਅਤੇ ਅਲਰਟ")
 
 if 'api' not in st.session_state:
     st.session_state.api = ShoonyaApiPy()
@@ -116,20 +97,15 @@ if 'chat_history' not in st.session_state:
 st.sidebar.header("🔄 ਲਾਈਵ ਆਟੋ-ਰਿਫ੍ਰੈਸ਼")
 auto_refresh_on = st.sidebar.checkbox("ਆਟੋ-ਰਿਫ੍ਰੈਸ਼ ਚਾਲੂ ਕਰੋ", value=False)
 refresh_sec = st.sidebar.selectbox("ਅੱਪਡੇਟ ਸਮਾਂ:", [5, 10, 30, 60, 300], index=2, format_func=lambda x: f"ਹਰ {x} ਸਕਿੰਟ ਬਾਅਦ")
-
 if auto_refresh_on:
     st_autorefresh(interval=refresh_sec * 1000, key="live_market_refresh")
 
 st.sidebar.header("🔌 ਮੋਡ ਚੁਣੋ")
-app_mode = st.sidebar.radio(
-    "ਚਾਰਟ ਮੋਡ:",
-    [
-        "⚡ Free Live Market (ਬਿਨਾਂ ਬ੍ਰੋਕਰ ਸਰਵਰ ਦੇ)",
-        "🌐 Shoonya Live (ਬ੍ਰੋਕਰ API + ਆਪਸ਼ਨ ਚੇਨ)",
-        "📂 Offline Saved Chart (ਬਿਨਾਂ ਇੰਟਰਨੈੱਟ)"
-    ]
-)
-
+app_mode = st.sidebar.radio("ਚਾਰਟ ਮੋਡ:", [
+    "⚡ Free Live Market (ਬਿਨਾਂ ਬ੍ਰੋਕਰ ਸਰਵਰ ਦੇ)",
+    "🌐 Shoonya Live (ਬ੍ਰੋਕਰ API + F&O)",
+    "📂 Offline Saved Chart (ਬਿਨਾਂ ਇੰਟਰਨੈੱਟ)"
+])
 
 if "Shoonya Live" in app_mode:
     if not st.session_state.logged_in:
@@ -140,16 +116,11 @@ if "Shoonya Live" in app_mode:
                 totp_secret = get_secret("SHOONYA_TOTP_SECRET").replace(" ", "")
                 vendor_code = get_secret("SHOONYA_VENDOR_CODE")
                 api_secret = get_secret("SHOONYA_API_SECRET")
-
                 otp = pyotp.TOTP(totp_secret).now()
                 st.session_state.api = ShoonyaApiPy()
                 ret = st.session_state.api.login(
-                    userid=user_id,
-                    password=password,
-                    twoFA=otp,
-                    vendor_code=vendor_code,
-                    api_secret=api_secret,
-                    imei='abc1234'
+                    userid=user_id, password=password, twoFA=otp,
+                    vendor_code=vendor_code, api_secret=api_secret, imei='abc1234'
                 )
                 if ret and ret.get('stat') == 'Ok':
                     st.session_state.logged_in = True
@@ -159,25 +130,66 @@ if "Shoonya Live" in app_mode:
                     st.sidebar.error(f"❌ ਲੌਗਇਨ ਫੇਲ੍ਹ: {ret}")
             except Exception as e:
                 st.sidebar.error(f"❌ ਸਰਵਰ ਐਰਰ: {e}")
-                # ਸਰਵਰ ਦਾ ਸਿੱਧਾ ਰਿਸਪਾਂਸ ਚੈੱਕ ਕਰਨਾ
-                import requests
-                test_url = "https://" + "api" + "." + "shoonya" + "." + "com" + "/NorenWClientTP/QuickAuth"
-                r = requests.post(test_url, data='jData={"uid":"' + user_id + '"}')
-                st.sidebar.warning(f"ਸਰਵਰ ਸਟੇਟਸ ਕੋਡ: {r.status_code} | ਜਵਾਬ: {r.text[:150]}")
+    else:
+        st.sidebar.success("🟢 Shoonya ਲਾਈਵ ਕਨੈਕਸ਼ਨ ਚਾਲੂ ਹੈ")
+st.sidebar.header("🔍 ਲਾਈਵ ਸਟਾਕ / F&O ਸਰਚ")
+live_search_query = st.sidebar.text_input(
+    "ਕੋਈ ਵੀ ਸ਼ੇਅਰ, NIFTY, FUT ਜਾਂ OPT ਲਿਖੋ:",
+    placeholder="ਜਿਵੇਂ: RELIANCE, NIFTY, TATAMOTORS..."
+)
 
+selected_stock = None
+selected_exchange = "NSE"
+selected_token = None
+
+if live_search_query.strip():
+    q_text = live_search_query.strip().upper()
+    search_matches = {}
+
+    if st.session_state.logged_in:
+        for exch in ["NSE", "NFO", "BSE"]:
+            res = st.session_state.api.searchscrip(exchange=exch, searchtext=q_text)
+            if res and res.get("values"):
+                for item in res["values"][:12]:
+                    label = f"{item['tsym']} ({exch})"
+                    search_matches[label] = {"sym": item['tsym'], "exch": exch, "token": item['token']}
+    else:
+        yf_search_url = "https://" + "https://yahoo.com" + "/v1/finance/search"
+        headers = {"User-Agent": "Mozilla/5.0"}
+        try:
+            r = requests.get(yf_search_url, params={"q": q_text, "quotesCount": 15}, headers=headers, timeout=5).json()
+            for q_item in r.get("quotes", []):
+                sym = q_item.get("symbol", "")
+                name = q_item.get("shortname", sym)
+                if sym.endswith(".NS") or sym.endswith(".BO") or sym.startswith("^"):
+                    clean_label = f"{sym.replace('.NS', '')} — {name}"
+                    search_matches[clean_label] = {"sym": sym, "exch": "YF", "token": None}
+        except Exception:
+            pass
+
+    if search_matches:
+        chosen_label = st.sidebar.selectbox("👇 ਹੇਠਾਂ ਮਿਲਦੇ-ਜੁਲਦੇ ਸਟਾਕ ਚੁਣੋ:", list(search_matches.keys()))
+        chosen_info = search_matches[chosen_label]
+        selected_stock = chosen_info["sym"]
+        selected_exchange = chosen_info["exch"]
+        selected_token = chosen_info["token"]
+
+        if st.sidebar.button("⭐ ਇਸ ਨੂੰ ਪੱਕੀ ਵਾਚਲਿਸਟ ਵਿੱਚ ਸੇਵ ਕਰੋ"):
+            clean_to_save = selected_stock.replace(".NS", "").replace("-EQ", "")
+            wl = load_watchlist()
+            if clean_to_save not in wl:
+                wl.append(clean_to_save)
+                save_watchlist(wl)
+                st.sidebar.success(f"✅ {clean_to_save} ਸੇਵ ਹੋ ਗਿਆ!")
+    else:
+        st.sidebar.warning("⚠️ ਕੋਈ ਮਿਲਦਾ-ਜੁਲਦਾ ਸਟਾਕ ਨਹੀਂ ਮਿਲਿਆ।")
 
 st.sidebar.header("⭐ ਮੇਰੀ ਪੱਕੀ ਵਾਚਲਿਸਟ")
 watchlist = load_watchlist()
-selected_stock = st.sidebar.selectbox("ਆਪਣਾ ਸ਼ੇਅਰ ਚੁਣੋ:", watchlist)
+watchlist_pick = st.sidebar.selectbox("ਜਾਂ ਸੇਵ ਕੀਤੀ ਵਾਚਲਿਸਟ ਵਿੱਚੋਂ ਚੁਣੋ:", watchlist)
 
-new_stock = st.sidebar.text_input("ਨਵਾਂ ਸ਼ੇਅਰ ਜੋੜੋ (ਜਿਵੇਂ WIPRO, ITC):")
-if st.sidebar.button("➕ ਵਾਚਲਿਸਟ ਵਿੱਚ ਸੇਵ ਕਰੋ"):
-    clean_stock = new_stock.upper().strip()
-    if clean_stock and clean_stock not in watchlist:
-        watchlist.append(clean_stock)
-        save_watchlist(watchlist)
-        st.sidebar.success(f"✅ {clean_stock} ਸੇਵ ਹੋ ਗਿਆ!")
-        st.rerun()
+if not selected_stock:
+    selected_stock = watchlist_pick
 
 st.sidebar.header("🔔 ਆਵਾਜ਼ ਵਾਲਾ ਪ੍ਰਾਈਸ ਅਲਰਟ")
 target_high = st.sidebar.number_input("ਉੱਪਰਲਾ ਟਾਰਗੇਟ (₹):", min_value=0.0, value=0.0, step=1.0)
@@ -193,6 +205,7 @@ show_macd = st.sidebar.checkbox("MACD (12, 26, 9)", value=True)
 interval_min = st.sidebar.selectbox("ਕੈਂਡਲ ਸਮਾਂ (ਮਿੰਟ):", ["1", "5", "15", "60"], index=1)
 
 tab1, tab2 = st.tabs(["📈 ਸਟਾਕ ਚਾਰਟ + ਅਲਰਟ + AI ਚੈਟ", "⛓️ NIFTY / BANKNIFTY / SENSEX ਆਪਸ਼ਨ ਚੇਨ"])
+
 with tab1:
     df = pd.DataFrame()
     clean_sym = selected_stock.replace('.NS', '').replace('-EQ', '').upper()
@@ -200,7 +213,7 @@ with tab1:
 
     if "Free Live Market" in app_mode:
         try:
-            yf_sym = f"{clean_sym}.NS"
+            yf_sym = selected_stock if (selected_stock.endswith(".NS") or selected_stock.endswith(".BO") or selected_stock.startswith("^")) else f"{clean_sym}.NS"
             yf_int = f"{interval_min}m"
             yf_df = yf.download(yf_sym, period="5d", interval=yf_int, progress=False)
             if not yf_df.empty:
@@ -223,14 +236,19 @@ with tab1:
 
     elif "Shoonya Live" in app_mode:
         if st.session_state.logged_in:
-            shoonya_sym = f"{clean_sym}-EQ"
-            search_res = st.session_state.api.searchscrip(exchange='NSE', searchtext=shoonya_sym)
-            if search_res and search_res.get('values'):
-                token = search_res['values'][0]['token']
+            if selected_token:
+                exch_to_use, token_to_use = selected_exchange, selected_token
+            else:
+                shoonya_sym = f"{clean_sym}-EQ"
+                search_res = st.session_state.api.searchscrip(exchange='NSE', searchtext=shoonya_sym)
+                exch_to_use = 'NSE'
+                token_to_use = search_res['values'][0]['token'] if (search_res and search_res.get('values')) else None
+
+            if token_to_use:
                 end_time = datetime.datetime.now()
                 start_time = end_time - datetime.timedelta(days=7)
                 ret_data = st.session_state.api.get_time_price_series(
-                    exchange='NSE', token=token, starttime=start_time.timestamp(), endtime=end_time.timestamp(), interval=interval_min
+                    exchange=exch_to_use, token=token_to_use, starttime=start_time.timestamp(), endtime=end_time.timestamp(), interval=interval_min
                 )
                 if ret_data and isinstance(ret_data, list):
                     df = pd.DataFrame(ret_data).iloc[::-1].reset_index(drop=True)
@@ -248,7 +266,6 @@ with tab1:
             st.warning(f"⚠️ ਅਜੇ ਤੱਕ {clean_sym} ਦਾ ਕੋਈ ਆਫ਼ਲਾਈਨ ਡੇਟਾ ਸੇਵ ਨਹੀਂ ਹੈ।")
 
     chart_context = f"ਯੂਜ਼ਰ {clean_sym} ਸ਼ੇਅਰ ਦੇਖ ਰਿਹਾ ਹੈ।"
-
 
     if not df.empty:
         latest_price = float(df['intc'].iloc[-1])
@@ -280,18 +297,8 @@ with tab1:
         df['MACD_Signal'] = df['MACD'].ewm(span=9, adjust=False).mean()
         df['MACD_Hist'] = df['MACD'] - df['MACD_Signal']
 
-        bull_cond = (
-            (df['ST_Direction'] == True) &
-            (df['EMA20'] > df['EMA50']) &
-            (df['MACD'] > df['MACD_Signal']) &
-            (df['RSI'] > 50) & (df['RSI'] < 75)
-        )
-        bear_cond = (
-            (df['ST_Direction'] == False) &
-            (df['EMA20'] < df['EMA50']) &
-            (df['MACD'] < df['MACD_Signal']) &
-            (df['RSI'] < 50) & (df['RSI'] > 25)
-        )
+        bull_cond = (df['ST_Direction'] == True) & (df['EMA20'] > df['EMA50']) & (df['MACD'] > df['MACD_Signal']) & (df['RSI'] > 50) & (df['RSI'] < 75)
+        bear_cond = (df['ST_Direction'] == False) & (df['EMA20'] < df['EMA50']) & (df['MACD'] < df['MACD_Signal']) & (df['RSI'] < 50) & (df['RSI'] > 25)
         df['Buy_Signal'] = np.where(bull_cond & (~bull_cond.shift(1).fillna(False)), df['intl'] * 0.997, np.nan)
         df['Sell_Signal'] = np.where(bear_cond & (~bear_cond.shift(1).fillna(False)), df['inth'] * 1.003, np.nan)
 
@@ -307,49 +314,11 @@ with tab1:
             fig.add_hline(y=target_low, line_dash="dash", line_color="red", annotation_text=f"Alert Low: {target_low}", row=1, col=1)
 
         if show_st:
-            st_up = df['SuperTrend'].where(df['ST_Direction'] == True)
-            st_down = df['SuperTrend'].where(df['ST_Direction'] == False)
-            fig.add_trace(go.Scatter(x=df['time'], y=st_up, mode='lines', name='SuperTrend (Bullish)', line=dict(color='lime', width=2.5)), row=1, col=1)
-            fig.add_trace(go.Scatter(x=df['time'], y=st_down, mode='lines', name='SuperTrend (Bearish)', line=dict(color='red', width=2.5)), row=1, col=1)
+            fig.add_trace(go.Scatter(x=df['time'], y=df['SuperTrend'].where(df['ST_Direction'] == True), mode='lines', name='SuperTrend (Bullish)', line=dict(color='lime', width=2.5)), row=1, col=1)
+            fig.add_trace(go.Scatter(x=df['time'], y=df['SuperTrend'].where(df['ST_Direction'] == False), mode='lines', name='SuperTrend (Bearish)', line=dict(color='red', width=2.5)), row=1, col=1)
 
         if show_signals:
-            fig.add_trace(go.Scatter(
-                x=df['time'], y=df['Buy_Signal'], mode='markers+text',
-                name='AI BUY ਸਿਗਨਲ', text=['BUY']*len(df), textposition='bottom center',
-                marker=dict(symbol='triangle-up', size=15, color='lime', line=dict(width=1.5, color='black'))
-            ), row=1, col=1)
-            fig.add_trace(go.Scatter(
-                x=df['time'], y=df['Sell_Signal'], mode='markers+text',
-                name='AI SELL ਸਿਗਨਲ', text=['SELL']*len(df), textposition='top center',
-                marker=dict(symbol='triangle-down', size=15, color='red', line=dict(width=1.5, color='black'))
-            ), row=1, col=1)
-
-        if show_ema:
-            fig.add_trace(go.Scatter(x=df['time'], y=df['EMA20'], mode='lines', name='EMA 20', line=dict(color='orange', width=1.5)), row=1, col=1)
-            fig.add_trace(go.Scatter(x=df['time'], y=df['EMA50'], mode='lines', name='EMA 50', line=dict(color='cyan', width=1.5)), row=1, col=1)
-
-        if show_bb:
-            fig.add_trace(go.Scatter(x=df['time'], y=df['BB_Upper'], mode='lines', name='BB Upper', line=dict(color='gray', dash='dot')), row=1, col=1)
-            fig.add_trace(go.Scatter(x=df['time'], y=df['BB_Lower'], mode='lines', name='BB Lower', line=dict(color='gray', dash='dot')), row=1, col=1)
-
-        current_row = 2
-        if show_rsi:
-            fig.add_trace(go.Scatter(x=df['time'], y=df['RSI'], mode='lines', name='RSI (14)', line=dict(color='violet', width=2)), row=current_row, col=1)
-            fig.add_hline(y=70, line_dash="dash", line_color="red", row=current_row, col=1)
-            fig.add_hline(y=30, line_dash="dash", line_color="green", row=current_row, col=1)
-            fig.update_yaxes(title_text="RSI", range=[0, 100], row=current_row, col=1)
-            current_row += 1
-
-        if show_macd:
-            colors = ['green' if val >= 0 else 'red' for val in df['MACD_Hist']]
-            fig.add_trace(go.Bar(x=df['time'], y=df['MACD_Hist'], name='MACD Hist', marker_color=colors), row=current_row, col=1)
-            fig.add_trace(go.Scatter(x=df['time'], y=df['MACD'], mode='lines', name='MACD Line', line=dict(color='dodgerblue', width=1.5)), row=current_row, col=1)
-            fig.add_trace(go.Scatter(x=df['time'], y=df['MACD_Signal'], mode='lines', name='Signal Line', line=dict(color='orange', width=1.5)), row=current_row, col=1)
-            fig.update_yaxes(title_text="MACD", row=current_row, col=1)
-
-        fig.update_layout(title=f"ਚਾਰਟ: {clean_sym} ({interval_min}-ਮਿੰਟ)", xaxis_rangeslider_visible=False, height=650)
-        st.plotly_chart(fig, use_container_width=True)
-
+            fig.add_trace(go.Scatter(x=df['time'], y=df['Buy_Signal'], mode='markers+text', name='AI BUY ਸਿਗਨਲ', text=['BUY']*len(df), textposition='bottom center', marker=dict(symbol='triangle-up', size=15, color='lime', line=dict(width=1.5, color='black'))), row=1, col=1)
         col_btn1, col_btn2 = st.columns(2)
         with col_btn1:
             chart_html = fig.to_html(include_plotlyjs='cdn')
@@ -376,8 +345,7 @@ with tab1:
                         f"4. MACD: {macd_txt} (MACD: {round(latest['MACD'], 2)}, Signal: {round(latest['MACD_Signal'], 2)})\n"
                         f"5. Bollinger Bands: {bb_txt} (Upper: {round(latest['BB_Upper'], 2)}, Lower: {round(latest['BB_Lower'], 2)})"
                     )
-                    api_key = get_secret("GEMINI_API_KEY")
-                    client = genai.Client(api_key=api_key)
+                    client = genai.Client(api_key=get_secret("GEMINI_API_KEY"))
                     ai_prompt = (
                         "ਤੁਸੀਂ ਇੱਕ ਤਕਨੀਕੀ ਚਾਰਟ ਵਿਸ਼ਲੇਸ਼ਕ ਹੋ। ਹੇਠਾਂ ਦਿੱਤੇ ਸਾਰੇ 5 ਇੰਡੀਕੇਟਰਾਂ ਦਾ ਇਕੱਠਾ ਵਿਸ਼ਲੇਸ਼ਣ ਕਰਕੇ ਪੰਜਾਬੀ ਵਿੱਚ ਦੱਸੋ:\n"
                         "1. ਪੰਜਾਂ ਵਿੱਚੋਂ ਕਿੰਨੇ ਇੰਡੀਕੇਟਰ ਤੇਜ਼ੀ (Bullish) ਅਤੇ ਕਿੰਨੇ ਮੰਦੀ (Bearish) ਦਿਖਾ ਰਹੇ ਹਨ?\n"
@@ -412,8 +380,7 @@ with tab1:
             st.write(user_question)
         with st.chat_message("assistant"):
             try:
-                api_key = get_secret("GEMINI_API_KEY")
-                client = genai.Client(api_key=api_key)
+                client = genai.Client(api_key=get_secret("GEMINI_API_KEY"))
                 history_text = "\n".join([f"{m['role']}: {m['content']}" for m in st.session_state.chat_history[-6:]])
                 prompt = f"ਤੁਸੀਂ ਪੰਜਾਬੀ ਸਟਾਕ ਮਾਰਕੀਟ ਅਤੇ ਤਕਨੀਕੀ ਚਾਰਟ ਸਹਾਇਕ ਹੋ। ਸਪੱਸ਼ਟ ਪੰਜਾਬੀ ਵਿੱਚ ਜਵਾਬ ਦਿਓ (ਕੋਈ ਖਰੀਦਣ/ਵੇਚਣ ਦੀ ਸਲਾਹ ਨਾ ਦਿਓ)।\n{chart_context}\nਪਿਛਲੀ ਗੱਲਬਾਤ:\n{history_text}\nਸਵਾਲ: {user_question}"
                 response = client.models.generate_content(model="gemini-3.5-flash-lite", contents=prompt)
@@ -423,15 +390,13 @@ with tab1:
                 st.error(f"📴 AI ਨਾਲ ਜੁੜਨ ਵਿੱਚ ਸਮੱਸਿਆ: {e}")
 
 with tab2:
-    st.subheader("⛓️ NIFTY, BANKNIFTY ਅਤੇ SENSEX ਲਾਈਵ ਆਪਸ਼ਨ ਚੇਨ")
-    if not st.session_state.logged_in:
-        st.info("👈 ਆਪਸ਼ਨ ਚੇਨ ਦੇਖਣ ਲਈ ਪਹਿਲਾਂ ਖੱਬੇ ਪਾਸੇ **'Shoonya Live'** ਚੁਣ ਕੇ **'Shoonya ਨਾਲ ਸਿੱਧਾ ਜੁੜੋ'** ਬਟਨ ਦਬਾਓ (ਸੋਮਵਾਰ-ਸ਼ੁੱਕਰਵਾਰ)।")
-    else:
-        col1, col2 = st.columns(2)
-        index_choice = col1.selectbox("ਇੰਡੈਕਸ ਚੁਣੋ:", ["NIFTY", "BANKNIFTY", "SENSEX"])
-        strike_count = col2.slider("ਉੱਪਰ-ਹੇਠਾਂ ਕਿੰਨੀਆਂ ਸਟ੍ਰਾਈਕਾਂ (Strikes) ਦੇਖਣੀਆਂ ਹਨ?", 3, 15, 6)
+    st.subheader("⛓️ NIFTY, BANKNIFTY ਅਤੇ SENSEX ਲਾਈਵ ਇੰਡੈਕਸ ਅਤੇ ਆਪਸ਼ਨ ਚੇਨ")
+    col1, col2 = st.columns(2)
+    index_choice = col1.selectbox("ਇੰਡੈਕਸ ਚੁਣੋ:", ["NIFTY", "BANKNIFTY", "SENSEX"])
+    strike_count = col2.slider("ਉੱਪਰ-ਹੇਠਾਂ ਕਿੰਨੀਆਂ ਸਟ੍ਰਾਈਕਾਂ (Strikes) ਦੇਖਣੀਆਂ ਹਨ?", 3, 15, 6)
 
-        if st.button("🔄 ਲਾਈਵ ਆਪਸ਼ਨ ਚੇਨ ਲਿਆਓ") or auto_refresh_on:
+    if st.session_state.logged_in:
+        if st.button("🔄 Shoonya ਲਾਈਵ ਆਪਸ਼ਨ ਚੇਨ ਲਿਆਓ") or auto_refresh_on:
             try:
                 if index_choice == "NIFTY":
                     idx_exch, opt_exch, idx_token = "NSE", "NFO", "26000"
@@ -448,26 +413,34 @@ with tab2:
                 if search_opt and search_opt.get('values'):
                     sample_tsym = search_opt['values'][0]['tsym']
                     oc_data = st.session_state.api.get_option_chain(
-                        exchange=opt_exch,
-                        tradingsymbol=sample_tsym,
-                        strikeprice=spot_price,
-                        count=strike_count
+                        exchange=opt_exch, tradingsymbol=sample_tsym, strikeprice=spot_price, count=strike_count
                     )
                     if oc_data and oc_data.get('values'):
                         oc_df = pd.DataFrame(oc_data['values'])
                         cols_to_show = [c for c in ['tsym', 'optt', 'strprc', 'lp', 'oi', 'v'] if c in oc_df.columns]
                         st.dataframe(oc_df[cols_to_show], use_container_width=True)
-
-                        api_key = get_secret("GEMINI_API_KEY")
-                        client = genai.Client(api_key=api_key)
-                        oc_summary = oc_df[cols_to_show].to_string()
-                        ai_oc = client.models.generate_content(
-                            model="gemini-3.5-flash-lite",
-                            contents=f"ਹੇਠਾਂ {index_choice} (Spot: {spot_price}) ਦੀ ਆਪਸ਼ਨ ਚੇਨ ਦਿੱਤੀ ਹੈ (CE=Call, PE=Put, oi=Open Interest)। ਆਮ ਪੰਜਾਬੀ ਵਿੱਚ ਦੱਸੋ ਕਿ ਕਿਸ ਸਟ੍ਰਾਈਕ 'ਤੇ ਜ਼ਿਆਦਾ OI ਹੈ ਅਤੇ ਮਾਰਕੀਟ ਦੀ ਸਪੋਰਟ/ਰੈਜ਼ਿਸਟੈਂਸ ਕਿੱਥੇ ਬਣ ਰਹੀ ਹੈ (ਕੋਈ ਟ੍ਰੇਡਿੰਗ ਸਲਾਹ ਨਾ ਦਿਓ):\n{oc_summary}"
-                        )
-                        st.info(ai_oc.text)
-                    else:
-                        st.warning("⚠️ ਆਪਸ਼ਨ ਚੇਨ ਡੇਟਾ ਪ੍ਰਾਪਤ ਨਹੀਂ ਹੋਇਆ।")
             except Exception as e:
-                st.error(f"ਆਪਸ਼ਨ ਚੇਨ ਲਿਆਉਣ ਵਿੱਚ ਐਰਰ: {e}")
-  
+                st.error(f"Shoonya ਆਪਸ਼ਨ ਚੇਨ ਐਰਰ: {e}")
+    else:
+        st.info("ℹ️ Shoonya API ਸਰਵਰ ਡਾਊਨ/ਲੌਗਇਨ ਨਾ ਹੋਣ ਕਰਕੇ ਹੇਠਾਂ **Free Live Index ਡੇਟਾ** ਚੱਲ ਰਿਹਾ ਹੈ:")
+        try:
+            yf_idx_map = {"NIFTY": "^NSEI", "BANKNIFTY": "^NSEBANK", "SENSEX": "^BSESN"}
+            idx_df = yf.download(yf_idx_map[index_choice], period="2d", interval="5m", progress=False)
+            if not idx_df.empty:
+                if isinstance(idx_df.columns, pd.MultiIndex):
+                    idx_df.columns = idx_df.columns.get_level_values(0)
+                idx_df = idx_df.reset_index()
+                curr_spot = round(float(idx_df['Close'].iloc[-1]), 2)
+                prev_spot = round(float(idx_df['Close'].iloc[-2]), 2)
+                diff = round(curr_spot - prev_spot, 2)
+                st.metric(label=f"⚡ {index_choice} ਲਾਈਵ ਸਪੌਟ ਕੀਮਤ", value=f"{curr_spot}", delta=f"{diff}")
+
+                t_col = 'Datetime' if 'Datetime' in idx_df.columns else 'Date'
+                fig_idx = go.Figure(data=[go.Candlestick(
+                    x=idx_df[t_col].astype(str),
+                    open=idx_df['Open'], high=idx_df['High'], low=idx_df['Low'], close=idx_df['Close']
+                )])
+                fig_idx.update_layout(title=f"{index_choice} ਲਾਈਵ 5-ਮਿੰਟ ਚਾਰਟ", xaxis_rangeslider_visible=False, height=450)
+                st.plotly_chart(fig_idx, use_container_width=True)
+        except Exception as e:
+            st.error(f"ਇੰਡੈਕਸ ਡੇਟਾ ਲਿਆਉਣ ਵਿੱਚ ਐਰਰ: {e}")
