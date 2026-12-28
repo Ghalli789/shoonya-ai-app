@@ -154,9 +154,9 @@ if live_search_query.strip():
                     label = f"{item['tsym']} ({exch})"
                     search_matches[label] = {"sym": item['tsym'], "exch": exch, "token": item['token']}
         else:
-        yf_search_url = "".join(["https://", "query2.finance.", "yahoo.com", "/v1/finance/search"])
-        headers = {"User-Agent": "Mozilla/5.0"}
-        try:
+            yf_search_url = "".join(["https://", "query2.finance.", "yahoo.com", "/v1/finance/search"])
+            headers = {"User-Agent": "Mozilla/5.0"}
+            try:
             r = requests.get(yf_search_url, params={"q": q_text, "quotesCount": 15}, headers=headers, timeout=5).json()
             for q_item in r.get("quotes", []):
                 sym = q_item.get("symbol", "")
@@ -164,8 +164,9 @@ if live_search_query.strip():
                 if sym.endswith(".NS") or sym.endswith(".BO") or sym.startswith("^"):
                     clean_label = f"{sym.replace('.NS', '')} — {name}"
                     search_matches[clean_label] = {"sym": sym, "exch": "YF", "token": None}
-        except Exception:
+            except Exception:
             pass
+
 
 
     if search_matches:
