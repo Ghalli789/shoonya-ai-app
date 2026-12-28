@@ -96,6 +96,7 @@ class ShoonyaApiPy(NorenApi):
             websocket='wss://https://shoonya.com'
         )
 
+
 st.set_page_config(page_title="Shoonya AI ਪ੍ਰੋ ਡੈਸ਼ਬੋਰਡ", layout="wide")
 st.title("📊 Finvasia (Shoonya) AI ਪ੍ਰੋ ਚਾਰਟ, ਆਪਸ਼ਨ ਚੇਨ ਅਤੇ ਅਲਰਟ")
 
