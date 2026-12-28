@@ -340,3 +340,76 @@ with tab1:
             fig.update_yaxes(title_text="RSI", range=[0, 100], side="right", row=curr_r, col=1)
             curr_r += 1
         if show_macd:
+            m_cols = ['#00e676' if v >= 0 else '#ff1744' for v in plot_df['MACD_Hist']]
+            fig.add_trace(go.Bar(x=plot_df['st_time'], y=plot_df['MACD_Hist'], name='Hist', marker_color=m_cols), row=curr_r, col=1)
+            fig.add_trace(go.Scatter(x=plot_df['st_time'], y=plot_df['MACD'], mode='lines', name='MACD', line=dict(color='#2979ff', width=1.5)), row=curr_r, col=1)
+            fig.add_trace(go.Scatter(x=plot_df['st_time'], y=plot_df['MACD_Signal'], mode='lines', name='Signal', line=dict(color='#ff9100', width=1.5)), row=curr_r, col=1)
+            fig.update_yaxes(title_text="MACD", side="right", row=curr_r, col=1)
+
+        fig.update_yaxes(side="right", showgrid=True, gridcolor="rgba(255,255,255,0.08)", row=1, col=1)
+        fig.update_xaxes(type='category', nticks=10, showgrid=True, gridcolor="rgba(255,255,255,0.08)")
+        fig.update_layout(template="plotly_dark", title=f"📊 {active_tsym} ({active_exch}) — {interval_min}-ਮਿੰਟ ਲਾਈਵ ਚਾਰਟ", xaxis_rangeslider_visible=False, hovermode="x unified", height=640, margin=dict(l=10, r=50, t=50, b=20), legend=dict(orientation="h", y=1.02, x=1, xanchor="right"))
+        st.plotly_chart(fig, use_container_width=True)
+
+        if st.button("🧠 ਸਾਰੇ 5 ਇੰਡੀਕੇਟਰਾਂ ਦਾ AI ਸਿਗਨਲ ਵਿਸ਼ਲੇਸ਼ਣ ਲਓ"):
+            try:
+                lat = df.iloc[-1]
+                info_txt = f"ਕੰਟਰੈਕਟ: {active_tsym} ({active_exch}) | ਕੀਮਤ: ₹{ltp} | SuperTrend: {'Bullish' if lat['ST_Direction'] else 'Bearish'} | EMA20: {round(lat['EMA20'],2)} vs EMA50: {round(lat['EMA50'],2)} | RSI: {round(lat['RSI'],2)} | MACD: {round(lat['MACD'],2)} vs Signal: {round(lat['MACD_Signal'],2)}"
+                ai_cli = genai.Client(api_key=get_secret("GEMINI_API_KEY"))
+                res = ai_cli.models.generate_content(model="gemini-3.5-flash-lite", contents="ਪੰਜਾਬੀ ਵਿੱਚ ਇਹਨਾਂ 5 ਇੰਡੀਕੇਟਰਾਂ ਦਾ ਤਕਨੀਕੀ ਵਿਸ਼ਲੇਸ਼ਣ ਸਮਝਾਓ (ਸਿੱਧੀ ਖਰੀਦ/ਵੇਚ ਦੀ ਸਲਾਹ ਨਾ ਦਿਓ):\n" + info_txt)
+                st.info(res.text)
+            except Exception as e:
+                st.error(f"AI ਐਰਰ: {e}")
+
+        lat = df.iloc[-1]
+        chart_context = f"ਕੰਟਰੈਕਟ: {active_tsym} ({active_exch}), ਕੀਮਤ: {ltp}, RSI: {round(lat['RSI'], 2)}, SuperTrend: {'Bullish' if lat['ST_Direction'] else 'Bearish'}"
+
+    st.divider()
+    st.subheader("💬 AI ਟ੍ਰੇਡਿੰਗ ਸਹਾਇਕ")
+    for m in st.session_state.chat_history:
+        with st.chat_message(m["role"]):
+            st.write(m["content"])
+    q_box = st.chat_input("ਪੰਜਾਬੀ ਵਿੱਚ ਸਵਾਲ ਪੁੱਛੋ...")
+    if q_box:
+        st.session_state.chat_history.append({"role": "user", "content": q_box})
+        with st.chat_message("user"):
+            st.write(q_box)
+        with st.chat_message("assistant"):
+            try:
+                ai_cli = genai.Client(api_key=get_secret("GEMINI_API_KEY"))
+                ans = ai_cli.models.generate_content(model="gemini-3.5-flash-lite", contents=f"ਤੁਸੀਂ ਪੰਜਾਬੀ ਮਾਰਕੀਟ ਸਹਾਇਕ ਹੋ। {chart_context}\nਸਵਾਲ: {q_box}")
+                st.write(ans.text)
+                st.session_state.chat_history.append({"role": "assistant", "content": ans.text})
+            except Exception as e:
+                st.error(f"AI ਐਰਰ: {e}")
+
+with tab2:
+    st.subheader("⛓️ ਲਾਈਵ ਆਪਸ਼ਨ ਚੇਨ (NIFTY / BANKNIFTY / GOLD / SILVER)")
+    oc_col1, oc_col2 = st.columns(2)
+    oc_sym = oc_col1.selectbox("ਇੰਡੈਕਸ / ਕਮੋਡਿਟੀ ਚੁਣੋ:", ["NIFTY", "BANKNIFTY", "SENSEX", "GOLD", "SILVER"])
+    oc_cnt = oc_col2.slider("ਸਟ੍ਰਾਈਕਾਂ ਦੀ ਗਿਣਤੀ:", 3, 15, 6)
+
+    if is_connected:
+        if st.button("🔄 ਲਾਈਵ ਆਪਸ਼ਨ ਚੇਨ ਅੱਪਡੇਟ ਕਰੋ") or auto_ref:
+            idx_map = {"NIFTY": ("NSE", "26000", "NFO"), "BANKNIFTY": ("NSE", "26009", "NFO"), "SENSEX": ("BSE", "1", "BFO"), "GOLD": ("MCX", None, "MCX"), "SILVER": ("MCX", None, "MCX")}
+            i_exch, i_tok, o_exch = idx_map[oc_sym]
+            spot_val = 0.0
+            if i_tok:
+                q_res = client_api.get_quotes(i_exch, i_tok)
+                if q_res and q_res.get("lp"):
+                    spot_val = float(q_res["lp"])
+            s_opt = client_api.search_scrip(o_exch, f"{oc_sym} ")
+            if s_opt and s_opt.get("values"):
+                sample_sym = s_opt["values"][0]["tsym"]
+                if spot_val == 0.0:
+                    q_f = client_api.get_quotes(o_exch, s_opt["values"][0]["token"])
+                    spot_val = float(q_f["lp"]) if (q_f and q_f.get("lp")) else 0.0
+                st.metric(f"{oc_sym} ਸਪੌਟ ਕੀਮਤ", f"₹{spot_val}")
+                oc_res = client_api.get_option_chain(o_exch, sample_sym, spot_val, oc_cnt)
+                if oc_res and oc_res.get("values"):
+                    oc_df = pd.DataFrame(oc_res["values"])
+                    show_cols = [c for c in ['tsym', 'optt', 'strprc', 'lp', 'oi', 'v'] if c in oc_df.columns]
+                    st.dataframe(oc_df[show_cols], use_container_width=True)
+    else:
+        st.info("👈 ਲਾਈਵ ਆਪਸ਼ਨ ਚੇਨ ਦੇਖਣ ਲਈ ਖੱਬੇ ਪਾਸੇ **Shoonya OAuth ਲੌਗਇਨ** ਕਰੋ।")
+
