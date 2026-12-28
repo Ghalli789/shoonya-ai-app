@@ -76,15 +76,24 @@ class ShoonyaLiveClient:
         if "code=" in clean_code:
             clean_code = clean_code.split("code=")[1].split("&")[0]
         checksum = hashlib.sha256(f"{self.client_id}{self.api_secret}{clean_code}".encode()).hexdigest()
-        jdata = json.dumps({"code": clean_code, "checksum": checksum, "uid": self.uid})
-        res = requests.post(self.base_url + "GenerateAccessToken", data=f"jData={jdata}", timeout=10).json()
-        if res.get("stat") == "Ok" and res.get("access_token"):
-            self.token = res["access_token"]
-            self.actid = res.get("actid", self.uid)
-            with open(TOKEN_FILE, "w") as f:
-                json.dump({"date": str(datetime.date.today()), "token": self.token, "actid": self.actid}, f)
-            return True, "ਸਫਲਤਾਪੂਰਵਕ ਜੁੜ ਗਿਆ!"
-        return False, str(res)
+        payload = {"code": clean_code, "checksum": checksum, "uid": self.uid}
+        try:
+            r = requests.post(self.base_url + "GenAcsTok", json=payload, timeout=10)
+            if not r.text.strip():
+                r = requests.post(self.base_url + "GenerateAccessToken", data=f"jData={json.dumps(payload)}", timeout=10)
+            if not r.text.strip():
+                return False, f"ਸਰਵਰ ਤੋਂ ਖਾਲੀ ਜਵਾਬ ਆਇਆ (Status: {r.status_code})"
+            res = r.json()
+            if res.get("stat") == "Ok" and res.get("access_token"):
+                self.token = res["access_token"]
+                self.actid = res.get("actid", self.uid)
+                with open(TOKEN_FILE, "w") as f:
+                    json.dump({"date": str(datetime.date.today()), "token": self.token, "actid": self.actid}, f)
+                return True, "ਸਫਲਤਾਪੂਰਵਕ ਜੁੜ ਗਿਆ!"
+            return False, str(res)
+        except Exception as e:
+            return False, f"ਐਰਰ: {e}"
+
 
     def _post(self, endpoint, payload_dict):
         if not self.token:
