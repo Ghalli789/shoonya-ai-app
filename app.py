@@ -92,9 +92,10 @@ class ShoonyaApiPy(NorenApi):
     def __init__(self):
         NorenApi.__init__(
             self,
-            host="".join(["https://", "https://shoonya.com", "/NorenWClientTP/"]),
-            websocket="".join(["wss://", "https://shoonya.com", "/NorenWWebsocket/"])
+            host="https://shoonya.com",
+            websocket="wss://https://shoonya.com"
         )
+
 
 
 
