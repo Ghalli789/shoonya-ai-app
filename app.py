@@ -82,6 +82,14 @@ class ShoonyaApiPy(NorenApi):
         w = base64.b64decode("d3NzOi8vYXBpLnNob29ueWEuY29tL05vcmVuV1NBUEkv").decode()
         NorenApi.__init__(self, host=h, websocket=w)
 
+    def fetch_oauth_candles(self, exch, token, st_ts, et_ts, intrv):
+        url = base64.b64decode("aHR0cHM6Ly9hcGkuc2hvb255YS5jb20vTm9yZW5XQ2xpZW50QVBJL1RQU2VyaWVz").decode()
+        headers = {"Authorization": f"Bearer {self._NorenApi__susertoken}"}
+        jdata = f'{{"uid":"{self._NorenApi__username}","exch":"{exch}","token":"{token}","st":"{int(st_ts)}","et":"{int(et_ts)}","intrv":"{intrv}"}}'
+        r = requests.post(url, data=f"jData={jdata}", headers=headers, timeout=10).json()
+        return r if isinstance(r, list) else []
+
+
 st.set_page_config(page_title="Shoonya AI ਪ੍ਰੋ ਡੈਸ਼ਬੋਰਡ", layout="wide")
 st.title("📊 Finvasia (Shoonya) AI ਪ੍ਰੋ ਚਾਰਟ, OAuth ਅਤੇ ਅਲਰਟ")
 
@@ -251,15 +259,17 @@ with tab1:
 
             if token_to_use:
                 end_time = datetime.datetime.now()
-                start_time = end_time - datetime.timedelta(days=7)
-                ret_data = st.session_state.api.get_time_price_series(
-                    exchange=exch_to_use, token=token_to_use, starttime=start_time.timestamp(), endtime=end_time.timestamp(), interval=interval_min
+                start_time = end_time - datetime.timedelta(days=5)
+                ret_data = st.session_state.api.fetch_oauth_candles(
+                    exch_to_use, token_to_use, start_time.timestamp(), end_time.timestamp(), interval_min
                 )
-                if ret_data and isinstance(ret_data, list):
+                if ret_data:
                     df = pd.DataFrame(ret_data).iloc[::-1].reset_index(drop=True)
                     for col in ['into', 'inth', 'intl', 'intc', 'intv']:
                         df[col] = pd.to_numeric(df[col])
                     df.to_csv(offline_file, index=False)
+                else:
+                    st.warning("⚠️ ਮਾਰਕੀਟ ਬੰਦ ਹੋਣ ਜਾਂ ਟੋਕਨ ਕਾਰਨ Shoonya ਤੋਂ ਕੈਂਡਲ ਡੇਟਾ ਨਹੀਂ ਆਇਆ।")
         else:
             st.info("👈 ਆਨਲਾਈਨ F&O ਚਾਰਟ ਲਈ ਖੱਬੇ ਪਾਸੇ **OAuth ਲੌਗਇਨ** ਕਰੋ, ਜਾਂ **'Free Live Market'** ਚੁਣੋ।")
 
